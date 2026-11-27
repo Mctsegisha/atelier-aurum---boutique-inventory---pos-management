@@ -20,12 +20,15 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Activity,
-  Check
+  Check,
+  X
 } from 'lucide-react';
 
 interface SidebarProps {
   currentView: string;
   onNavigate: (view: string) => void;
+  isMobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 interface NavItem {
@@ -46,7 +49,7 @@ const BRANCH_OPTIONS = [
   'Bole · Express Pop-up'
 ];
 
-export function Sidebar({ currentView, onNavigate }: SidebarProps) {
+export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onCloseMobile }: SidebarProps) {
   const { role, user } = useAuth();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState('Demo · Main Branch');
@@ -150,28 +153,49 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
 
   const navGroups = getNavGroups();
 
+  const handleSelectNav = (viewId: string) => {
+    onNavigate(viewId);
+    onCloseMobile?.();
+  };
+
   return (
-    <aside
-      className={`bg-white border-r border-gray-200 h-screen flex flex-col justify-between shrink-0 select-none z-30 transition-all duration-200 ease-in-out font-sans ${
-        isCollapsed ? 'w-[70px]' : 'w-64'
-      }`}
-    >
+    <>
+      {isMobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px] lg:hidden"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`bg-white border-r border-gray-200 h-screen flex flex-col justify-between shrink-0 select-none transition-all duration-200 ease-in-out font-sans fixed inset-y-0 left-0 z-50 lg:static lg:z-30 ${
+          isMobileOpen ? 'translate-x-0 shadow-2xl' : '-translate-x-full lg:translate-x-0'
+        } ${
+          isCollapsed ? 'lg:w-[70px] w-72 max-w-[85vw]' : 'w-72 max-w-[85vw] lg:w-64'
+        }`}
+      >
       {/* 1. Header Area: Brand Block with icon container and subtitle */}
       <div>
-        <div className={`p-4 flex items-center ${isCollapsed ? 'justify-center px-2' : 'gap-3'}`}>
+        <div className={`p-4 flex items-center ${isCollapsed ? 'lg:justify-center lg:px-2 gap-3' : 'gap-3'}`}>
           <div className="w-9 h-9 rounded-xl bg-[#E8F3EE] border border-[#CDE5D8] flex items-center justify-center shrink-0 shadow-xs">
             <Activity className="w-5 h-5 text-[#1C4E3D] stroke-[2.2]" />
           </div>
-          {!isCollapsed && (
-            <div className="min-w-0 flex-1 font-sans">
-              <span className="block text-sm font-bold text-slate-900 tracking-tight leading-tight truncate font-sans">
-                Hirbit Collection
-              </span>
-              <p className="text-[11px] text-gray-400 font-normal leading-tight mt-0.5 truncate">
-                Boutique ERP
-              </p>
-            </div>
-          )}
+          <div className={`min-w-0 flex-1 font-sans ${isCollapsed ? 'lg:hidden' : ''}`}>
+            <span className="block text-sm font-bold text-slate-900 tracking-tight leading-tight truncate font-sans">
+              Hirbit Collection
+            </span>
+            <p className="text-[11px] text-gray-400 font-normal leading-tight mt-0.5 truncate">
+              Boutique ERP
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCloseMobile}
+            className="lg:hidden p-1.5 rounded-lg text-gray-400 hover:text-slate-800 hover:bg-gray-100 transition-colors cursor-pointer"
+            aria-label="Close navigation menu"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
         <div className="border-b border-gray-200" />
       </div>
@@ -195,11 +219,11 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
                 return (
                   <button
                     key={item.id}
-                    onClick={() => onNavigate(item.id)}
+                    onClick={() => handleSelectNav(item.id)}
                     title={isCollapsed ? item.label : undefined}
                     className={`w-full flex items-center transition-all cursor-pointer text-left ${
                       isCollapsed
-                        ? 'justify-center p-2 rounded-lg'
+                        ? 'lg:justify-center lg:p-2 gap-3 px-3 py-2 rounded-lg text-[13px] font-medium'
                         : 'gap-3 px-3 py-2 rounded-lg text-[13px] font-medium'
                     } ${
                       isActive
@@ -212,7 +236,7 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
                         isActive ? 'text-[#1C4E3D]' : 'text-slate-500'
                       }`}
                     />
-                    {!isCollapsed && <span className="truncate">{item.label}</span>}
+                    <span className={`truncate ${isCollapsed ? 'lg:hidden' : ''}`}>{item.label}</span>
                   </button>
                 );
               })}
@@ -293,7 +317,7 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
 
           <button
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className="p-1 text-gray-400 hover:text-slate-700 hover:bg-gray-100 rounded transition-colors cursor-pointer shrink-0"
+            className="hidden lg:inline-flex p-1 text-gray-400 hover:text-slate-700 hover:bg-gray-100 rounded transition-colors cursor-pointer shrink-0"
             title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
@@ -306,5 +330,6 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
         </div>
       </div>
     </aside>
+    </>
   );
 }

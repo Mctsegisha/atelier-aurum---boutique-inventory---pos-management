@@ -127,17 +127,17 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
   const charts = data?.charts || {};
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
       {/* Header with Luxury Serif Display & Period Tabs */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E5E0D8]">
-        <div>
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-[#E5E0D8]">
+        <div className="min-w-0">
           <span className="text-xs uppercase tracking-widest text-[#B89B65] font-medium">
             {role === 'admin' ? 'Hirbit Collection Executive Analytics' : role === 'store_person' ? 'Hirbit Collection Operations Overview' : 'Shift Sales Console'}
           </span>
-          <h1 className="text-3xl lg:text-4xl font-sans font-medium text-[#1A1A1A] mt-1">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-sans font-medium text-[#1A1A1A] mt-1">
             {role === 'admin' ? 'Financial & Inventory Health' : role === 'store_person' ? 'Hawassa Retail Operations' : 'My Daily Sales Summary'}
           </h1>
-          <div className="flex items-center gap-2 text-xs text-[#716D66] mt-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#716D66] mt-2">
             <span>Live Data Sync</span>
             <span aria-hidden="true">·</span>
             <span>Neon PostgreSQL Engine</span>
@@ -148,9 +148,9 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
 
         {/* Period Selector Tabs & Custom Date Range Filter */}
         {role !== 'sales' && (
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 sm:gap-3 w-full lg:w-auto">
             {/* Presets: Day, Week, Month */}
-            <div className="inline-flex items-center p-1 bg-[#F5F4F0] rounded-lg border border-[#E5E0D8]">
+            <div className="inline-flex items-center p-1 bg-[#F5F4F0] rounded-lg border border-[#E5E0D8] self-start sm:self-auto">
               {[
                 { id: 'day', label: 'Day' },
                 { id: 'week', label: 'Week' },
@@ -174,20 +174,20 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             </div>
 
             {/* Custom Date Range Filter (mm/dd/yyyy to mm/dd/yyyy) */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
               <input
                 type="date"
                 value={startDate}
                 onChange={e => handleStartDateChange(e.target.value)}
-                className="px-2.5 py-1.5 text-xs bg-white border border-[#E5E0D8] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3E31] shadow-xs cursor-pointer"
+                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E5E0D8] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3E31] shadow-xs cursor-pointer"
                 title="Start Date"
               />
-              <span className="text-xs text-[#716D66] font-normal">to</span>
+              <span className="text-xs text-[#716D66] font-normal hidden sm:inline">to</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={e => handleEndDateChange(e.target.value)}
-                className="px-2.5 py-1.5 text-xs bg-white border border-[#E5E0D8] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3E31] shadow-xs cursor-pointer"
+                className="w-full sm:w-auto px-2.5 py-1.5 text-xs bg-white border border-[#E5E0D8] rounded-md text-[#1A1A1A] focus:outline-none focus:border-[#1E3E31] shadow-xs cursor-pointer"
                 title="End Date"
               />
             </div>
@@ -196,7 +196,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             <button
               type="button"
               onClick={handleResetToday}
-              className="px-2.5 py-1.5 text-xs font-medium text-[#59554F] hover:text-[#1E3E31] transition-colors cursor-pointer"
+              className="self-start sm:self-auto px-2.5 py-1.5 text-xs font-medium text-[#59554F] hover:text-[#1E3E31] transition-colors cursor-pointer"
             >
               Today
             </button>

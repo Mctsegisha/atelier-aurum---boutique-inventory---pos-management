@@ -196,7 +196,7 @@ export function AssetsView() {
   };
 
   return (
-    <div className="p-6 lg:p-8 w-full space-y-6 font-sans">
+    <div className="p-4 sm:p-6 lg:p-8 w-full space-y-5 sm:space-y-6 font-sans">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-gray-200">
         <div>
@@ -211,7 +211,7 @@ export function AssetsView() {
 
         <button
           onClick={openCreateModal}
-          className="px-4 py-2 bg-[#234233] hover:bg-[#1A3327] text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+          className="w-full sm:w-auto justify-center px-4 py-2 bg-[#234233] hover:bg-[#1A3327] text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
         >
           <Plus className="w-3.5 h-3.5" />
           <span>Register Asset</span>

@@ -2,14 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
 import { Role, Notification } from '../../types.ts';
 import { api } from '../../api.ts';
-import { Bell, ShieldCheck, UserCheck, ShoppingBag, LogOut, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
+import { Bell, ShieldCheck, UserCheck, ShoppingBag, LogOut, CheckCircle2, AlertTriangle, Info, Menu } from 'lucide-react';
 
 interface HeaderProps {
   currentView: string;
   onNavigate: (view: string) => void;
+  onOpenMobileMenu?: () => void;
 }
 
-export function Header({ currentView, onNavigate }: HeaderProps) {
+export function Header({ currentView, onNavigate, onOpenMobileMenu }: HeaderProps) {
   const { user, role, logout } = useAuth();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
@@ -63,14 +64,24 @@ export function Header({ currentView, onNavigate }: HeaderProps) {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#F9F8F6]/95 backdrop-blur-md border-b border-[#E5E0D8] px-5 py-2 flex items-center justify-between gap-6 transition-colors">
-      {/* Zone 1: Current View Title */}
-      <div className="flex items-center gap-3 shrink-0">
+    <header className="sticky top-0 z-30 bg-[#F9F8F6]/95 backdrop-blur-md border-b border-[#E5E0D8] px-3 sm:px-5 py-2 flex items-center justify-between gap-2 sm:gap-6 transition-colors">
+      {/* Zone 1: Mobile Drawer Toggle + Current View Title */}
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            className="lg:hidden p-1.5 -ml-1 text-[#1A1A1A] hover:bg-[#EFECE6] rounded-md transition-colors cursor-pointer shrink-0"
+            aria-label="Open navigation menu"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+        )}
         <button
           onClick={() => onNavigate(role === 'sales' ? 'pos' : 'dashboard')}
-          className="text-left group cursor-pointer focus:outline-none"
+          className="text-left group cursor-pointer focus:outline-none min-w-0"
         >
-          <span className="font-sans text-sm font-semibold text-[#1A1A1A] group-hover:text-[#1C4E3D] transition-colors whitespace-nowrap">
+          <span className="block font-sans text-sm font-semibold text-[#1A1A1A] group-hover:text-[#1C4E3D] transition-colors truncate">
             {getViewTitle()}
           </span>
         </button>
@@ -86,9 +97,9 @@ export function Header({ currentView, onNavigate }: HeaderProps) {
       </div>
 
       {/* Zone 3: Interactive Controls */}
-      <div className="flex items-center gap-2.5 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {/* Verified Role Badge */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#EFECE6] rounded-md border border-[#E5E0D8]">
+        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-[#EFECE6] rounded-md border border-[#E5E0D8]">
           <span className="text-[10px] uppercase tracking-wider text-[#716D66] font-medium hidden sm:inline">
             Role:
           </span>

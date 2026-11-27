@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from './context/AuthContext.tsx';
 import { ToastProvider } from './context/ToastContext.tsx';
 import { Header } from './components/layout/Header.tsx';
 import { Sidebar } from './components/layout/Sidebar.tsx';
+import { MobileBottomNav } from './components/layout/MobileBottomNav.tsx';
 import { LoginView } from './views/LoginView.tsx';
 import { DashboardView } from './views/DashboardView.tsx';
 import { PosView } from './views/PosView.tsx';
@@ -29,6 +30,7 @@ import { ShieldAlert, ArrowLeft } from 'lucide-react';
 function MainApp() {
   const { user, role, isLoading } = useAuth();
   const [currentView, setCurrentView] = useState<AppView>('dashboard');
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
 
   // Secure navigation wrapper: validates that requested view is permitted for the active role
   const handleNavigate = (requestedView: string) => {
@@ -141,15 +143,25 @@ function MainApp() {
   };
 
   return (
-    <div className="h-screen bg-[#F9F8F6] flex overflow-hidden font-sans">
-      <Sidebar currentView={currentView} onNavigate={handleNavigate} />
-      <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        <Header currentView={currentView} onNavigate={handleNavigate} />
-        <main className="flex-1 overflow-y-auto">
+    <div className="h-screen w-full max-w-full bg-[#F9F8F6] flex overflow-hidden font-sans">
+      <Sidebar
+        currentView={currentView}
+        onNavigate={handleNavigate}
+        isMobileOpen={isMobileSidebarOpen}
+        onCloseMobile={() => setIsMobileSidebarOpen(false)}
+      />
+      <div className="flex-1 flex flex-col min-w-0 w-full h-screen overflow-hidden">
+        <Header
+          currentView={currentView}
+          onNavigate={handleNavigate}
+          onOpenMobileMenu={() => setIsMobileSidebarOpen(true)}
+        />
+        <main className="flex-1 overflow-y-auto overflow-x-hidden pb-20 lg:pb-0">
           <ErrorBoundary key={currentView}>
             {renderView()}
           </ErrorBoundary>
         </main>
+        <MobileBottomNav currentView={currentView} onNavigate={handleNavigate} />
       </div>
     </div>
   );

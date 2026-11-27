@@ -228,24 +228,24 @@ export function SuppliersView() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E0D8]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-[#E5E0D8]">
         <div>
           <span className="text-xs uppercase tracking-widest text-[#B89B65] font-medium">
             Supply Chain & Product Vendors
           </span>
-          <h1 className="text-3xl font-sans font-medium text-[#1A1A1A] mt-1">Suppliers & Purchase Orders</h1>
+          <h1 className="text-2xl sm:text-3xl font-sans font-medium text-[#1A1A1A] mt-1">Suppliers & Purchase Orders</h1>
           <p className="text-xs text-[#716D66] mt-1">
             Manage product vendors, wholesale suppliers, purchase orders, and stock delivery intake.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           {activeTab === 'suppliers' ? (
             <button
               onClick={() => setShowAddSupplierModal(true)}
-              className="px-4 py-2 bg-[#1A1A1A] text-white hover:bg-[#B89B65] rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full sm:w-auto justify-center px-4 py-2 bg-[#1A1A1A] text-white hover:bg-[#B89B65] rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Supplier</span>
@@ -276,7 +276,7 @@ export function SuppliersView() {
                 }
                 setShowAddPoModal(true);
               }}
-              className="px-4 py-2 bg-[#1A1A1A] text-white hover:bg-[#B89B65] rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="w-full sm:w-auto justify-center px-4 py-2 bg-[#1A1A1A] text-white hover:bg-[#B89B65] rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Purchase Order</span>

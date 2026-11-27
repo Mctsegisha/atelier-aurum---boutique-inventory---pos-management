@@ -166,7 +166,7 @@ export function ExpensesView() {
   const totalExpenseAmount = expenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
 
   return (
-    <div className="p-6 lg:p-8 w-full space-y-6 font-sans">
+    <div className="p-4 sm:p-6 lg:p-8 w-full space-y-5 sm:space-y-6 font-sans">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-gray-200">
         <div>
@@ -179,8 +179,8 @@ export function ExpensesView() {
           </p>
         </div>
 
-        <div className="flex items-center gap-5">
-          <div className="text-right">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 sm:gap-5">
+          <div className="text-left sm:text-right">
             <span className="text-[10px] uppercase tracking-wider text-gray-500 font-sans">Period Total</span>
             <p className="text-xl font-bold font-mono text-gray-900 tabular-nums mt-0.5">
               {formatCurrency(totalExpenseAmount)}
@@ -196,7 +196,7 @@ export function ExpensesView() {
               setIsAddingCustomCategory(false);
               setShowAddModal(true);
             }}
-            className="px-4 py-2 bg-[#234233] hover:bg-[#1A3327] text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer font-sans"
+            className="w-full sm:w-auto justify-center px-4 py-2 bg-[#234233] hover:bg-[#1A3327] text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer font-sans"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Record Expense</span>
