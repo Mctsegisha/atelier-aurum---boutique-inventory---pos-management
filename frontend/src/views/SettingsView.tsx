@@ -43,7 +43,7 @@ export function SettingsView() {
     try {
       const s = await api.getSettings();
       setSettings(s);
-      setBusinessName(s.business_name || 'Hirbit Store');
+      setBusinessName(s.business_name || 'Hirbit Collection');
       setTagline(s.tagline || '');
       setPhone(s.phone || '');
       setEmail(s.email || '');

@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('[Hirbit Store View Crash Caught]', error, errorInfo);
+    console.error('[Hirbit Collection View Crash Caught]', error, errorInfo);
   }
 
   private handleReset = () => {

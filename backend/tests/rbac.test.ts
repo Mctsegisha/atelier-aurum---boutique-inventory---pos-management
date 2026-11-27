@@ -16,15 +16,15 @@ const ALL_POSSIBLE_VIEWS: readonly AppView[] = [
   'pos',
   'products',
   'inventory',
+  'suppliers',
+  'assets',
   'sales',
   'customers',
-  'suppliers',
   'expenses',
   'reports',
   'employees',
   'settings',
   'audit',
-  'shift',
   'profile',
 ];
 
@@ -91,9 +91,9 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
     }
   });
 
-  it('should verify Sales has exactly 5 views and is barred from management/owner views', () => {
-    assert.equal(ROLE_ALLOWED_VIEWS.sales.length, 5);
-    const salesPermitted: AppView[] = ['pos', 'sales', 'customers', 'shift', 'profile'];
+  it('should verify Sales has exactly 4 views and is barred from management/owner views', () => {
+    assert.equal(ROLE_ALLOWED_VIEWS.sales.length, 4);
+    const salesPermitted: AppView[] = ['pos', 'sales', 'customers', 'profile'];
     assert.deepEqual([...ROLE_ALLOWED_VIEWS.sales].sort(), salesPermitted.sort());
 
     const salesRestricted: AppView[] = [
@@ -101,6 +101,7 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
       'products',
       'inventory',
       'suppliers',
+      'assets',
       'expenses',
       'reports',
       'employees',
@@ -142,12 +143,12 @@ describe('isViewAllowedForRole', () => {
         'pos',
         'products',
         'inventory',
+        'suppliers',
+        'assets',
         'sales',
         'customers',
-        'suppliers',
         'expenses',
         'reports',
-        'shift',
         'profile',
       ];
       for (const view of allowed) {
@@ -172,8 +173,8 @@ describe('isViewAllowedForRole', () => {
   });
 
   describe('Sales Role', () => {
-    it('should grant access strictly to POS, sales, customers, shift, and profile', () => {
-      const allowed: AppView[] = ['pos', 'sales', 'customers', 'shift', 'profile'];
+    it('should grant access strictly to POS, sales, customers, and profile', () => {
+      const allowed: AppView[] = ['pos', 'sales', 'customers', 'profile'];
       for (const view of allowed) {
         assert.equal(
           isViewAllowedForRole('sales', view),
@@ -316,10 +317,10 @@ describe('getAllowedViewsForRole', () => {
     assert.ok(!views.includes('audit'));
   });
 
-  it('should return 5 views for sales', () => {
+  it('should return 4 views for sales', () => {
     const views = getAllowedViewsForRole('sales');
-    assert.equal(views.length, 5);
-    assert.deepEqual([...views].sort(), ['customers', 'pos', 'profile', 'sales', 'shift']);
+    assert.equal(views.length, 4);
+    assert.deepEqual([...views].sort(), ['customers', 'pos', 'profile', 'sales']);
   });
 
   describe('Boundary & Edge Cases', () => {
@@ -358,7 +359,6 @@ describe('validateAndSanitizeView (Defense-in-depth Sanitizer)', () => {
       assert.equal(validateAndSanitizeView('sales', 'pos'), 'pos');
       assert.equal(validateAndSanitizeView('sales', 'sales'), 'sales');
       assert.equal(validateAndSanitizeView('sales', 'customers'), 'customers');
-      assert.equal(validateAndSanitizeView('sales', 'shift'), 'shift');
       assert.equal(validateAndSanitizeView('sales', 'profile'), 'profile');
     });
   });

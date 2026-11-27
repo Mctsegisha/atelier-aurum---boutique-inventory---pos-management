@@ -459,7 +459,7 @@ export function initDatabase(): void {
       } catch {}
     }
 
-    // Ensure schema columns exist for customer credit, expiry tracking, and cost price
+    // Ensure schema columns exist for customer credit, expiry tracking, cost price, and PO custom items/email
     try {
       db.exec(`
         ALTER TABLE customers ADD COLUMN IF NOT EXISTS outstanding_balance DOUBLE PRECISION DEFAULT 0.0;
@@ -468,12 +468,43 @@ export function initDatabase(): void {
         ALTER TABLE product_variants ADD COLUMN IF NOT EXISTS expiry_date DATE;
         ALTER TABLE product_variants ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2);
         ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2);
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS email_sent_at TIMESTAMP WITH TIME ZONE;
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS email_recipient TEXT;
+        ALTER TABLE purchase_order_items ALTER COLUMN variant_id DROP NOT NULL;
+        ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS item_name TEXT;
+        ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS item_sku TEXT;
+        ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS is_custom INTEGER DEFAULT 0;
       `);
       db.exec(`
         UPDATE product_variants SET cost_price = purchase_price WHERE cost_price IS NULL AND purchase_price IS NOT NULL;
         UPDATE products SET cost_price = purchase_price WHERE cost_price IS NULL AND purchase_price IS NOT NULL;
+        UPDATE business_settings SET business_name = 'Hirbit Collection' WHERE business_name = 'Hirbit Store';
       `);
     } catch {}
+
+    // Ensure store_assets table exists for Asset Registration
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS store_assets (
+        id TEXT PRIMARY KEY,
+        asset_tag TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        category TEXT NOT NULL,
+        serial_number TEXT,
+        purchase_date TEXT,
+        purchase_cost DOUBLE PRECISION NOT NULL DEFAULT 0.0,
+        current_value DOUBLE PRECISION DEFAULT 0.0,
+        condition TEXT NOT NULL DEFAULT 'good',
+        location TEXT,
+        assigned_to TEXT,
+        notes TEXT,
+        status TEXT NOT NULL DEFAULT 'active',
+        registered_by_id TEXT,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
+      CREATE INDEX IF NOT EXISTS idx_store_assets_status ON store_assets(status);
+    `);
   } catch (error) {
     logger.error('[Database Init Failed - Cannot connect to Neon PostgreSQL]', error);
     throw error;

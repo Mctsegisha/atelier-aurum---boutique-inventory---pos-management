@@ -114,9 +114,11 @@ export class ReportsService {
     const salesOverTime = this.repo.getSalesOverTime(dateClause);
     const recentSales = this.repo.getRecentSales(8);
 
-    // 5. Total Items Price & Slow-Moving Stock
+    // 5. Total Items Price, Slow-Moving, Fast-Moving & Registered Items Summary
     const totalItemsData = this.repo.getTotalItemsPrice(dateClause);
     const slowMovingStock = this.repo.getSlowMovingStock();
+    const fastMovingStock = this.repo.getFastMovingStock();
+    const registeredItemsSummary = this.repo.getRegisteredItemsSummary();
 
     const stats = {
       total_revenue: salesSummary.total_revenue,
@@ -138,7 +140,10 @@ export class ReportsService {
       total_variants: generalStats.totalVariants,
       total_products: generalStats.totalProducts,
       low_stock_count: generalStats.lowStockCount,
+      slow_moving_count: generalStats.slowMovingCount,
       slowMovingCount: generalStats.slowMovingCount,
+      fast_moving_count: generalStats.fastMovingCount,
+      registered_items_summary: registeredItemsSummary,
       inventory_retail_value: generalStats.inventoryRetailValue,
       inventory_cost_value: generalStats.inventoryCostValue
     };
@@ -167,7 +172,8 @@ export class ReportsService {
         transactions_count: s.total_transactions,
         total_generated: s.total_revenue
       })),
-      slow_moving_stock: slowMovingStock
+      slow_moving_stock: slowMovingStock,
+      fast_moving_stock: fastMovingStock
     };
 
     return {

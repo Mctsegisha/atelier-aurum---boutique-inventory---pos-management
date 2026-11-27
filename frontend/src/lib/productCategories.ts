@@ -203,7 +203,7 @@ export const BOUTIQUE_CATEGORIES_CONFIG: CategoryConfig[] = [
         key: 'certification',
         label: 'Certification / Authenticity',
         type: 'text',
-        placeholder: 'e.g., Quality Certificate, Hirbit Store Hallmark'
+        placeholder: 'e.g., Quality Certificate, Hirbit Collection Hallmark'
       }
     ],
     sampleImages: [

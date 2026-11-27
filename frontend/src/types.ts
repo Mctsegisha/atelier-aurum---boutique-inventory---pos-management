@@ -5,15 +5,15 @@ export type AppView =
   | 'pos'
   | 'products'
   | 'inventory'
+  | 'suppliers'
+  | 'assets'
   | 'sales'
   | 'customers'
-  | 'suppliers'
   | 'expenses'
   | 'reports'
   | 'employees'
   | 'settings'
   | 'audit'
-  | 'shift'
   | 'profile';
 
 export const ROLE_ALLOWED_VIEWS: Record<Role, readonly AppView[]> = {
@@ -22,15 +22,15 @@ export const ROLE_ALLOWED_VIEWS: Record<Role, readonly AppView[]> = {
     'pos',
     'products',
     'inventory',
+    'suppliers',
+    'assets',
     'sales',
     'customers',
-    'suppliers',
     'expenses',
     'reports',
     'employees',
     'settings',
     'audit',
-    'shift',
     'profile'
   ],
   store_person: [
@@ -38,19 +38,18 @@ export const ROLE_ALLOWED_VIEWS: Record<Role, readonly AppView[]> = {
     'pos',
     'products',
     'inventory',
+    'suppliers',
+    'assets',
     'sales',
     'customers',
-    'suppliers',
     'expenses',
     'reports',
-    'shift',
     'profile'
   ],
   sales: [
     'pos',
     'sales',
     'customers',
-    'shift',
     'profile'
   ]
 };
@@ -356,19 +355,60 @@ export interface Supplier {
   created_at: string;
 }
 
+export interface PurchaseOrderItem {
+  id: string;
+  po_id: string;
+  variant_id?: string | null;
+  item_name?: string | null;
+  item_sku?: string | null;
+  is_custom?: number;
+  product_name?: string | null;
+  variant_sku?: string | null;
+  size?: string | null;
+  color?: string | null;
+  quantity_ordered: number;
+  quantity_received: number;
+  unit_cost: number;
+  total_cost: number;
+}
+
 export interface PurchaseOrder {
   id: string;
   order_number: string;
   supplier_id: string;
   supplier_name?: string;
+  supplier_email?: string;
   status: 'draft' | 'pending' | 'received' | 'cancelled';
   total_cost: number;
   expected_date?: string;
   received_date?: string;
+  email_sent_at?: string | null;
+  email_recipient?: string | null;
   created_by_name?: string;
   item_count?: number;
+  items?: PurchaseOrderItem[];
   notes?: string;
   created_at: string;
+}
+
+export interface StoreAsset {
+  id: string;
+  asset_tag: string;
+  name: string;
+  category: string;
+  serial_number?: string | null;
+  purchase_date?: string | null;
+  purchase_cost: number;
+  current_value?: number | null;
+  condition: 'new' | 'good' | 'fair' | 'needs_repair' | 'retired';
+  location?: string | null;
+  assigned_to?: string | null;
+  notes?: string | null;
+  status: 'active' | 'maintenance' | 'disposed';
+  registered_by_id?: string | null;
+  registered_by_name?: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Expense {

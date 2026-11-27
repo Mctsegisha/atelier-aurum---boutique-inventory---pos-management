@@ -14,7 +14,10 @@ import {
   Mail,
   MapPin,
   Calendar,
-  X
+  X,
+  Send,
+  Trash2,
+  ExternalLink
 } from 'lucide-react';
 
 export function SuppliersView() {
@@ -38,7 +41,23 @@ export function SuppliersView() {
   const [showAddPoModal, setShowAddPoModal] = useState<boolean>(false);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>('');
   const [poNotes, setPoNotes] = useState<string>('');
-  const [poItems, setPoItems] = useState<{ variant_id: string; quantity_ordered: number; unit_cost: number }[]>([]);
+  const [poItems, setPoItems] = useState<{
+    is_custom: boolean;
+    variant_id: string;
+    item_name: string;
+    item_sku: string;
+    quantity_ordered: number;
+    unit_cost: number;
+  }[]>([]);
+
+  // Modal Send Email to Supplier
+  const [showEmailModal, setShowEmailModal] = useState<boolean>(false);
+  const [emailPo, setEmailPo] = useState<PurchaseOrder | null>(null);
+  const [emailTo, setEmailTo] = useState<string>('');
+  const [emailSubject, setEmailSubject] = useState<string>('');
+  const [emailBody, setEmailBody] = useState<string>('');
+  const [isSendingEmail, setIsSendingEmail] = useState<boolean>(false);
+  const [emailSuccessInfo, setEmailSuccessInfo] = useState<{ message: string; mailtoUrl: string } | null>(null);
 
   useEffect(() => {
     loadData();
@@ -88,25 +107,112 @@ export function SuppliersView() {
     }
   };
 
-  const handleCreatePo = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const buildEmailBodyForPo = (po: PurchaseOrder) => {
+    const lines = (po.items || []).map((it, idx) => {
+      const label = it.is_custom
+        ? `${it.item_name || 'Custom Item'}${it.item_sku ? ` (${it.item_sku})` : ''} [Custom]`
+        : `${it.product_name || 'Product'} - ${it.variant_sku || it.variant_id || ''} (${it.size || ''} ${it.color || ''})`.trim();
+      return `${idx + 1}. ${label} | Qty: ${it.quantity_ordered} | Unit Cost: ${formatCurrency(it.unit_cost)} | Subtotal: ${formatCurrency(it.total_cost)}`;
+    });
+
+    return [
+      `Dear ${po.supplier_name || 'Supplier'},`,
+      ``,
+      `Please find our Purchase Order ${po.order_number} from Hirbit Collection:`,
+      ``,
+      lines.length > 0 ? lines.join('\n') : `Total Order Amount: ${formatCurrency(po.total_cost)}`,
+      ``,
+      `Total Order Cost: ${formatCurrency(po.total_cost)}`,
+      po.notes ? `Delivery / Order Notes: ${po.notes}` : '',
+      ``,
+      `Kindly confirm receipt and expected dispatch date.`,
+      ``,
+      `Best regards,`,
+      `Hirbit Collection · Hawassa Piyassa Mall`
+    ]
+      .filter((line, i, arr) => !(line === '' && arr[i - 1] === ''))
+      .join('\n');
+  };
+
+  const openSendEmailModal = (po: PurchaseOrder) => {
+    const sup = suppliers.find(s => s.id === po.supplier_id);
+    setEmailPo(po);
+    setEmailTo(po.email_recipient || po.supplier_email || sup?.email || '');
+    setEmailSubject(`Purchase Order ${po.order_number} — Hirbit Collection`);
+    setEmailBody(buildEmailBodyForPo(po));
+    setEmailSuccessInfo(null);
+    setShowEmailModal(true);
+  };
+
+  const submitCreatePo = async (andSendEmail = false) => {
     if (!selectedSupplierId || poItems.length === 0) {
       alert('Please select a supplier and add at least one line item.');
       return;
     }
 
+    for (const it of poItems) {
+      if (it.is_custom && !it.item_name.trim()) {
+        alert('Please enter a name for all custom/uncatalogued line items.');
+        return;
+      }
+      if (!it.is_custom && !it.variant_id) {
+        alert('Please select a product variant for catalog line items.');
+        return;
+      }
+    }
+
     try {
-      await api.createPurchaseOrder({
+      const created = await api.createPurchaseOrder({
         supplier_id: selectedSupplierId,
         notes: poNotes,
-        items: poItems
+        items: poItems.map(it => ({
+          is_custom: it.is_custom,
+          variant_id: it.is_custom ? null : it.variant_id,
+          item_name: it.is_custom ? it.item_name.trim() : null,
+          item_sku: it.is_custom ? it.item_sku.trim() || null : null,
+          quantity_ordered: it.quantity_ordered,
+          unit_cost: it.unit_cost
+        }))
       });
       setShowAddPoModal(false);
       setPoNotes('');
       setPoItems([]);
-      loadData();
+      const [, pos] = await Promise.all([loadData(), api.getPurchaseOrders()]);
+      if (andSendEmail && created?.id) {
+        const createdPo = pos.find((p: PurchaseOrder) => p.id === created.id);
+        if (createdPo) {
+          openSendEmailModal(createdPo);
+        }
+      }
     } catch (err: any) {
       alert(err.message || 'Failed to create purchase order');
+    }
+  };
+
+  const handleCreatePo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitCreatePo(false);
+  };
+
+  const handleSendPoEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailPo || !emailTo.trim()) return;
+    setIsSendingEmail(true);
+    try {
+      const res = await api.sendPurchaseOrderEmail(emailPo.id, {
+        to_email: emailTo.trim(),
+        subject: emailSubject.trim(),
+        message: emailBody
+      });
+      setEmailSuccessInfo({
+        message: res.message,
+        mailtoUrl: res.mailto_url
+      });
+      await loadData();
+    } catch (err: any) {
+      alert(err.message || 'Failed to send purchase order email');
+    } finally {
+      setIsSendingEmail(false);
     }
   };
 
@@ -150,7 +256,23 @@ export function SuppliersView() {
                 // Initialize default item
                 const allVars = products.flatMap(p => p.variants || []);
                 if (allVars.length > 0) {
-                  setPoItems([{ variant_id: allVars[0].id, quantity_ordered: 10, unit_cost: 150 }]);
+                  setPoItems([{
+                    is_custom: false,
+                    variant_id: allVars[0].id,
+                    item_name: '',
+                    item_sku: '',
+                    quantity_ordered: 10,
+                    unit_cost: Number(allVars[0].purchase_price || 150)
+                  }]);
+                } else {
+                  setPoItems([{
+                    is_custom: true,
+                    variant_id: '',
+                    item_name: '',
+                    item_sku: '',
+                    quantity_ordered: 1,
+                    unit_cost: 0
+                  }]);
                 }
                 setShowAddPoModal(true);
               }}
@@ -273,23 +395,42 @@ export function SuppliersView() {
                       {po.item_count || 1} lines
                     </td>
                     <td className="py-3.5 px-4">
-                      <span className={`text-[10px] font-semibold px-2 py-0.5 rounded capitalize ${
-                        po.status === 'received'
-                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                          : 'bg-amber-50 text-amber-700 border border-amber-200'
-                      }`}>
-                        {po.status}
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded capitalize ${
+                          po.status === 'received'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                        }`}>
+                          {po.status}
+                        </span>
+                        {po.email_sent_at && (
+                          <span className="text-[10px] text-emerald-700 flex items-center gap-1" title={`Emailed to ${po.email_recipient || 'supplier'}`}>
+                            <Mail className="w-3 h-3" />
+                            <span>Emailed</span>
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {po.status === 'pending' && (
+                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
                         <button
-                          onClick={() => handleReceivePo(po.id, po.order_number)}
-                          className="px-3 py-1 bg-[#1A1A1A] hover:bg-[#B89B65] text-white rounded text-xs font-medium transition-colors cursor-pointer"
+                          type="button"
+                          onClick={() => openSendEmailModal(po)}
+                          className="px-2.5 py-1 border border-[#E5E0D8] bg-white hover:border-[#B89B65] hover:text-[#1A1A1A] text-[#59554F] rounded text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                          title="Send Purchase Order Email to Supplier"
                         >
-                          Receive Stock
+                          <Send className="w-3 h-3" />
+                          <span>{po.email_sent_at ? 'Resend Email' : 'Send Email'}</span>
                         </button>
-                      )}
+                        {po.status === 'pending' && (
+                          <button
+                            onClick={() => handleReceivePo(po.id, po.order_number)}
+                            className="px-3 py-1 bg-[#1A1A1A] hover:bg-[#B89B65] text-white rounded text-xs font-medium transition-colors cursor-pointer"
+                          >
+                            Receive Stock
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -404,7 +545,7 @@ export function SuppliersView() {
       {/* ============================================================== */}
       {showAddPoModal && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl border border-[#E5E0D8] max-w-lg w-full p-6 space-y-4 shadow-xl">
+          <div className="bg-white rounded-xl border border-[#E5E0D8] max-w-2xl w-full p-6 space-y-4 shadow-xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[#E5E0D8] pb-3">
               <h3 className="font-sans text-lg font-semibold text-[#1A1A1A]">Create Purchase Order</h3>
               <button onClick={() => setShowAddPoModal(false)} className="text-[#716D66] hover:text-[#1A1A1A] cursor-pointer">
@@ -421,7 +562,9 @@ export function SuppliersView() {
                   className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none"
                 >
                   {suppliers.map(s => (
-                    <option key={s.id} value={s.id}>{s.company_name}</option>
+                    <option key={s.id} value={s.id}>
+                      {s.company_name} {s.email ? `(${s.email})` : ''}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -438,29 +581,125 @@ export function SuppliersView() {
               </div>
 
               {/* Items Line */}
-              <div className="space-y-2">
-                <span className="font-semibold text-[#1A1A1A]">Order Items</span>
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#1A1A1A]">Order Line Items</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allVars = products.flatMap(p => p.variants || []);
+                        setPoItems(prev => [
+                          ...prev,
+                          {
+                            is_custom: false,
+                            variant_id: allVars[0]?.id || '',
+                            item_name: '',
+                            item_sku: '',
+                            quantity_ordered: 1,
+                            unit_cost: Number(allVars[0]?.purchase_price || 0)
+                          }
+                        ]);
+                      }}
+                      className="px-2.5 py-1 bg-[#F9F8F6] hover:bg-[#EFECE6] border border-[#E5E0D8] rounded text-[11px] font-medium text-[#1A1A1A] cursor-pointer"
+                    >
+                      + Catalog Item
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPoItems(prev => [
+                          ...prev,
+                          {
+                            is_custom: true,
+                            variant_id: '',
+                            item_name: '',
+                            item_sku: '',
+                            quantity_ordered: 1,
+                            unit_cost: 0
+                          }
+                        ])
+                      }
+                      className="px-2.5 py-1 bg-[#FAF5EB] hover:bg-[#F3E8D2] border border-[#B89B65]/40 rounded text-[11px] font-medium text-[#7C5F2A] cursor-pointer"
+                    >
+                      + Custom / Uncatalogued Item
+                    </button>
+                  </div>
+                </div>
+
                 {poItems.map((item, idx) => (
-                  <div key={idx} className="p-3 bg-[#F9F8F6] border border-[#E5E0D8] rounded space-y-2">
-                    <div>
-                      <label className="block text-[11px] text-[#716D66] mb-1">Variant</label>
-                      <select
-                        value={item.variant_id}
-                        onChange={e => {
-                          const val = e.target.value;
-                          setPoItems(prev => prev.map((it, i) => i === idx ? { ...it, variant_id: val } : it));
-                        }}
-                        className="w-full p-1.5 bg-white border border-[#E5E0D8] rounded text-xs"
-                      >
-                        {products.flatMap(p => p.variants || []).map(v => (
-                          <option key={v.id} value={v.id}>
-                            {v.sku} ({v.size} · {v.color})
-                          </option>
-                        ))}
-                      </select>
+                  <div key={idx} className="p-3 bg-[#F9F8F6] border border-[#E5E0D8] rounded space-y-2 relative">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className={`text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded ${
+                        item.is_custom
+                          ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                          : 'bg-gray-100 text-gray-700 border border-gray-200'
+                      }`}>
+                        {item.is_custom ? 'Custom / Uncatalogued Item' : 'Catalog Item'}
+                      </span>
+                      {poItems.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => setPoItems(prev => prev.filter((_, i) => i !== idx))}
+                          className="text-gray-400 hover:text-red-600 cursor-pointer"
+                          title="Remove line item"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2">
+                    {item.is_custom ? (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[11px] text-[#716D66] mb-1">Custom Item Name *</label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Custom Gold Perfume Atomizer"
+                            value={item.item_name}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setPoItems(prev => prev.map((it, i) => i === idx ? { ...it, item_name: val } : it));
+                            }}
+                            className="w-full p-1.5 bg-white border border-[#E5E0D8] rounded text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] text-[#716D66] mb-1">Reference / SKU (Optional)</label>
+                          <input
+                            type="text"
+                            placeholder="e.g. SUP-REF-01"
+                            value={item.item_sku}
+                            onChange={e => {
+                              const val = e.target.value;
+                              setPoItems(prev => prev.map((it, i) => i === idx ? { ...it, item_sku: val } : it));
+                            }}
+                            className="w-full p-1.5 bg-white border border-[#E5E0D8] rounded text-xs font-mono"
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block text-[11px] text-[#716D66] mb-1">Catalog Variant</label>
+                        <select
+                          value={item.variant_id}
+                          onChange={e => {
+                            const val = e.target.value;
+                            setPoItems(prev => prev.map((it, i) => i === idx ? { ...it, variant_id: val } : it));
+                          }}
+                          className="w-full p-1.5 bg-white border border-[#E5E0D8] rounded text-xs"
+                        >
+                          {products.flatMap(p => (p.variants || []).map(v => ({ ...v, productName: p.name }))).map(v => (
+                            <option key={v.id} value={v.id}>
+                              {v.productName} — {v.sku} ({v.size} · {v.color})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="block text-[11px] text-[#716D66] mb-0.5">Quantity</label>
                         <input
@@ -488,12 +727,25 @@ export function SuppliersView() {
                           className="w-full p-1.5 bg-white border border-[#E5E0D8] rounded text-xs"
                         />
                       </div>
+                      <div>
+                        <label className="block text-[11px] text-[#716D66] mb-0.5">Line Total</label>
+                        <div className="p-1.5 bg-white border border-[#E5E0D8] rounded text-xs font-mono font-semibold text-[#1A1A1A] tabular-nums">
+                          {formatCurrency(item.quantity_ordered * item.unit_cost)}
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ))}
+
+                <div className="flex justify-between items-center pt-2 px-1 text-xs">
+                  <span className="text-[#716D66]">Estimated Order Total ({poItems.length} line{poItems.length === 1 ? '' : 's'})</span>
+                  <span className="font-mono font-bold text-sm text-[#1A1A1A] tabular-nums">
+                    {formatCurrency(poItems.reduce((sum, it) => sum + it.quantity_ordered * it.unit_cost, 0))}
+                  </span>
+                </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#E5E0D8]">
+              <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-[#E5E0D8]">
                 <button
                   type="button"
                   onClick={() => setShowAddPoModal(false)}
@@ -503,12 +755,126 @@ export function SuppliersView() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-[#1A1A1A] hover:bg-[#B89B65] text-white rounded font-medium transition-colors cursor-pointer"
+                  className="px-4 py-2 bg-[#1A1A1A] hover:bg-[#333] text-white rounded font-medium transition-colors cursor-pointer"
                 >
                   Issue Purchase Order
                 </button>
+                <button
+                  type="button"
+                  onClick={() => submitCreatePo(true)}
+                  className="px-4 py-2 bg-[#234233] hover:bg-[#1A3327] text-white rounded font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Issue & Send Email</span>
+                </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* MODAL: Send Email to Supplier                                  */}
+      {/* ============================================================== */}
+      {showEmailModal && emailPo && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl border border-[#E5E0D8] max-w-lg w-full p-6 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E0D8] pb-3">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-[#B89B65]" />
+                <h3 className="font-sans text-base font-semibold text-[#1A1A1A]">
+                  Email Purchase Order ({emailPo.order_number})
+                </h3>
+              </div>
+              <button onClick={() => setShowEmailModal(false)} className="text-[#716D66] hover:text-[#1A1A1A] cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {emailSuccessInfo ? (
+              <div className="space-y-4 text-xs">
+                <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 space-y-2">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                    <span>{emailSuccessInfo.message}</span>
+                  </div>
+                  <p className="text-[11px] text-emerald-700">
+                    The order has been marked as emailed in your Purchase Orders ledger. You can also launch your local email client below if needed.
+                  </p>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <a
+                    href={emailSuccessInfo.mailtoUrl}
+                    className="px-4 py-2 border border-[#E5E0D8] hover:border-[#B89B65] rounded font-medium inline-flex items-center gap-1.5 text-[#1A1A1A]"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    <span>Open Mail App</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowEmailModal(false)}
+                    className="px-4 py-2 bg-[#1A1A1A] text-white rounded font-medium cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSendPoEmail} className="space-y-3 text-xs">
+                <div>
+                  <label className="block text-[#59554F] font-medium mb-1">Supplier Email *</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="supplier@example.com"
+                    value={emailTo}
+                    onChange={e => setEmailTo(e.target.value)}
+                    className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[#59554F] font-medium mb-1">Subject *</label>
+                  <input
+                    type="text"
+                    required
+                    value={emailSubject}
+                    onChange={e => setEmailSubject(e.target.value)}
+                    className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[#59554F] font-medium mb-1">Message Body *</label>
+                  <textarea
+                    rows={9}
+                    required
+                    value={emailBody}
+                    onChange={e => setEmailBody(e.target.value)}
+                    className="w-full p-2.5 border border-[#E5E0D8] rounded font-mono text-[11px] focus:outline-none focus:border-[#B89B65]"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-[#E5E0D8]">
+                  <button
+                    type="button"
+                    onClick={() => setShowEmailModal(false)}
+                    className="px-4 py-2 border border-[#E5E0D8] rounded hover:bg-[#F9F8F6] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSendingEmail}
+                    className="px-4 py-2 bg-[#234233] hover:bg-[#1A3327] text-white rounded font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{isSendingEmail ? 'Sending...' : 'Send Email'}</span>
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       )}

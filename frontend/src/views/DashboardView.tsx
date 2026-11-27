@@ -15,7 +15,9 @@ import {
   Users,
   ChevronRight,
   Clock,
-  Tag
+  Tag,
+  Flame,
+  CalendarPlus
 } from 'lucide-react';
 import {
   AreaChart,
@@ -130,7 +132,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#E5E0D8]">
         <div>
           <span className="text-xs uppercase tracking-widest text-[#B89B65] font-medium">
-            {role === 'admin' ? 'Hirbit Store Executive Analytics' : role === 'store_person' ? 'Store Operations Overview' : 'Shift Sales Console'}
+            {role === 'admin' ? 'Hirbit Collection Executive Analytics' : role === 'store_person' ? 'Hirbit Collection Operations Overview' : 'Shift Sales Console'}
           </span>
           <h1 className="text-3xl lg:text-4xl font-sans font-medium text-[#1A1A1A] mt-1">
             {role === 'admin' ? 'Financial & Inventory Health' : role === 'store_person' ? 'Hawassa Retail Operations' : 'My Daily Sales Summary'}
@@ -208,8 +210,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         </div>
       )}
 
-      {/* 5 SUMMARY CARDS MATCHING ADMIN DASHBOARD DESIGN */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      {/* SUMMARY CARDS: Today's Revenue, Gross Profit, Low Stock, Slow Moving, Fast Moving, Total Products */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
         {/* 1. Today's Revenue */}
         <div className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-[#716D66]">
@@ -218,7 +220,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             </span>
             <ShoppingCart className="w-4 h-4 text-emerald-500 shrink-0" />
           </div>
-          <div className="text-2xl lg:text-3xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
+          <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
             {formatCardCurrency(stats.total_revenue)}
           </div>
           <div className="text-xs text-[#716D66] mt-1.5">
@@ -234,7 +236,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             </span>
             <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" />
           </div>
-          <div className="text-2xl lg:text-3xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
+          <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
             {formatCardCurrency(stats.gross_profit)}
           </div>
           <div className="text-xs text-[#716D66] mt-1.5">
@@ -249,11 +251,11 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         >
           <div className="flex items-center justify-between text-[#716D66]">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716D66]">
-              LOW STOCK
+              LOW STOCK ITEMS
             </span>
             <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
-          <div className="text-2xl lg:text-3xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
+          <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
             {stats.low_stock_count ?? 0}
           </div>
           <div className="text-xs text-[#716D66] mt-1.5">
@@ -261,26 +263,45 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           </div>
         </div>
 
-        {/* 4. Slow Moving Stock (Replaces Expiring Soon) */}
+        {/* 4. Slow Moving Stock */}
         <div
           onClick={() => onNavigate('inventory')}
           className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs flex flex-col justify-between cursor-pointer hover:border-rose-400 transition-colors"
         >
           <div className="flex items-center justify-between text-[#716D66]">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716D66]">
-              SLOW MOVING STOCK
+              SLOW-MOVING STOCK
             </span>
             <Clock className="w-4 h-4 text-rose-500 shrink-0" />
           </div>
-          <div className="text-2xl lg:text-3xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
-            {stats.slow_moving_count ?? 0}
+          <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
+            {stats.slow_moving_count ?? stats.slowMovingCount ?? 0}
           </div>
           <div className="text-xs text-[#716D66] mt-1.5">
-            within 30 days
+            low turnover · 30 days
           </div>
         </div>
 
-        {/* 5. Total Products */}
+        {/* 5. Fast Moving Stock */}
+        <div
+          onClick={() => onNavigate('inventory')}
+          className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs flex flex-col justify-between cursor-pointer hover:border-emerald-500 transition-colors"
+        >
+          <div className="flex items-center justify-between text-[#716D66]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716D66]">
+              FAST-MOVING STOCK
+            </span>
+            <Flame className="w-4 h-4 text-emerald-600 shrink-0" />
+          </div>
+          <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
+            {stats.fast_moving_count ?? 0}
+          </div>
+          <div className="text-xs text-[#716D66] mt-1.5">
+            high turnover · 30 days
+          </div>
+        </div>
+
+        {/* 6. Total Products */}
         <div
           onClick={() => onNavigate('products')}
           className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs flex flex-col justify-between cursor-pointer hover:border-[#1E3E31] transition-colors"
@@ -291,7 +312,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             </span>
             <Package className="w-4 h-4 text-[#1E3E31] shrink-0" />
           </div>
-          <div className="text-2xl lg:text-3xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
+          <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
             {stats.total_products ?? 0}
           </div>
           <div className="text-xs text-[#716D66] mt-1.5">
@@ -299,6 +320,58 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           </div>
         </div>
       </div>
+
+      {/* REGISTERED ITEMS SUMMARY (Today, This Week, This Month) */}
+      {role !== 'sales' && (
+        <div className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div className="flex items-center gap-2">
+              <CalendarPlus className="w-4 h-4 text-[#B89B65]" />
+              <div>
+                <h3 className="text-sm font-sans font-semibold text-[#1A1A1A]">Registered Items Summary</h3>
+                <p className="text-xs text-[#716D66]">New catalog products registered across timeframes</p>
+              </div>
+            </div>
+            <button
+              onClick={() => onNavigate('products')}
+              className="text-xs text-[#B89B65] hover:underline cursor-pointer self-start sm:self-auto"
+            >
+              Open Product Catalog →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-lg bg-[#FAF9F7] border border-[#E5E0D8] flex items-center justify-between">
+              <div>
+                <span className="text-[11px] uppercase tracking-wider text-[#716D66] font-semibold">Today</span>
+                <p className="text-2xl font-mono font-bold text-[#1A1A1A] mt-1 tabular-nums">
+                  {stats.registered_items_summary?.today ?? 0}
+                </p>
+              </div>
+              <span className="text-[11px] text-[#716D66]">items added</span>
+            </div>
+
+            <div className="p-4 rounded-lg bg-[#FAF9F7] border border-[#E5E0D8] flex items-center justify-between">
+              <div>
+                <span className="text-[11px] uppercase tracking-wider text-[#716D66] font-semibold">This Week</span>
+                <p className="text-2xl font-mono font-bold text-[#1A1A1A] mt-1 tabular-nums">
+                  {stats.registered_items_summary?.this_week ?? 0}
+                </p>
+              </div>
+              <span className="text-[11px] text-[#716D66]">last 7 days</span>
+            </div>
+
+            <div className="p-4 rounded-lg bg-[#FAF9F7] border border-[#E5E0D8] flex items-center justify-between">
+              <div>
+                <span className="text-[11px] uppercase tracking-wider text-[#716D66] font-semibold">This Month</span>
+                <p className="text-2xl font-mono font-bold text-[#1A1A1A] mt-1 tabular-nums">
+                  {stats.registered_items_summary?.this_month ?? 0}
+                </p>
+              </div>
+              <span className="text-[11px] text-[#716D66]">current month</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* SECONDARY STRIP: Inventory Valuation Quick Stats */}
       {role === 'admin' && (
@@ -337,7 +410,7 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-sans font-semibold text-[#1A1A1A]">Daily Revenue Momentum</h3>
-                <p className="text-xs text-[#716D66]">Aggregated revenue from Hirbit Store POS and sales transactions</p>
+                <p className="text-xs text-[#716D66]">Aggregated revenue from Hirbit Collection POS and sales transactions</p>
               </div>
             </div>
             <div className="h-64 w-full">
@@ -524,75 +597,150 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         </div>
       </div>
 
-      {/* SLOW-MOVING STOCK PANEL (Store Manager & Admin) */}
+      {/* FAST-MOVING & SLOW-MOVING STOCK PANELS (Store Manager & Admin) */}
       {role !== 'sales' && (
-        <div className="p-6 bg-white rounded-xl border border-[#E5E0D8] shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-base font-sans font-semibold text-[#1A1A1A]">Slow-Moving Stock</h3>
-              <p className="text-xs text-[#716D66]">Products with available stock but no sales in the last 60 days</p>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Fast-Moving Stock Panel */}
+          <div className="p-6 bg-white rounded-xl border border-[#E5E0D8] shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-sans font-semibold text-[#1A1A1A]">Fast-Moving Stock</h3>
+                <p className="text-xs text-[#716D66]">High-turnover products in the last 30 days</p>
+              </div>
+              <button
+                onClick={() => onNavigate('inventory')}
+                className="text-xs text-[#B89B65] hover:underline cursor-pointer"
+              >
+                View Inventory
+              </button>
             </div>
-            <button
-              onClick={() => onNavigate('inventory')}
-              className="text-xs text-[#B89B65] hover:underline cursor-pointer"
-            >
-              View Inventory
-            </button>
+
+            {charts.fast_moving_stock && charts.fast_moving_stock.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-[#F0EDE8]">
+                      <th className="pb-2 text-left font-medium text-[#716D66] uppercase tracking-wider">Product</th>
+                      <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">Sold (30d)</th>
+                      <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">In Stock</th>
+                      <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">Revenue</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F0EDE8]">
+                    {charts.fast_moving_stock.map((item: any, idx: number) => (
+                      <tr key={idx} className="hover:bg-[#FAFAF8] transition-colors">
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-md bg-[#F0EDE8] overflow-hidden shrink-0 border border-[#E5E0D8]">
+                              {item.image_url ? (
+                                <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center">
+                                  <Flame className="w-3.5 h-3.5 text-emerald-600" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <span className="font-medium text-[#1A1A1A] truncate block max-w-[160px]">{item.product_name}</span>
+                              <span className="text-[10px] text-[#716D66]">{item.category}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-3 text-right">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200 tabular-nums">
+                            {item.units_sold} sold
+                          </span>
+                        </td>
+                        <td className="py-3 pr-3 text-right text-[#716D66] tabular-nums">
+                          {item.stock_quantity} units
+                        </td>
+                        <td className="py-3 text-right font-semibold text-[#1A1A1A] tabular-nums">
+                          {formatCurrency(item.total_revenue)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <Flame className="w-10 h-10 text-[#D8D2C7] mb-3" />
+                <p className="text-sm font-medium text-[#1A1A1A]">No high-turnover items yet</p>
+                <p className="text-xs text-[#716D66] mt-1">Sales velocity will populate as orders are completed.</p>
+              </div>
+            )}
           </div>
 
-          {charts.slow_moving_stock && charts.slow_moving_stock.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-[#F0EDE8]">
-                    <th className="pb-2 text-left font-medium text-[#716D66] uppercase tracking-wider">Product</th>
-                    <th className="pb-2 text-left font-medium text-[#716D66] uppercase tracking-wider">Category</th>
-                    <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">In Stock</th>
-                    <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">Unit Price</th>
-                    <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">Stock Value</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#F0EDE8]">
-                  {charts.slow_moving_stock.map((item: any, idx: number) => (
-                    <tr key={idx} className="hover:bg-[#FAFAF8] transition-colors">
-                      <td className="py-3 pr-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-md bg-[#F0EDE8] overflow-hidden shrink-0 border border-[#E5E0D8]">
-                            {item.image_url ? (
-                              <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center">
-                                <ShoppingBag className="w-3.5 h-3.5 text-[#B89B65]" />
-                              </div>
-                            )}
-                          </div>
-                          <span className="font-medium text-[#1A1A1A] truncate max-w-[180px]">{item.product_name}</span>
-                        </div>
-                      </td>
-                      <td className="py-3 pr-4 text-[#716D66]">{item.category}</td>
-                      <td className="py-3 pr-4 text-right">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold border border-amber-200">
-                          {item.stock_quantity} units
-                        </span>
-                      </td>
-                      <td className="py-3 pr-4 text-right text-[#1A1A1A] tabular-nums">
-                        {formatCurrency(item.selling_price)}
-                      </td>
-                      <td className="py-3 text-right font-semibold text-[#1A1A1A] tabular-nums">
-                        {formatCurrency(item.selling_price * item.stock_quantity)}
-                      </td>
+          {/* Slow-Moving Stock Panel */}
+          <div className="p-6 bg-white rounded-xl border border-[#E5E0D8] shadow-xs space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-sans font-semibold text-[#1A1A1A]">Slow-Moving Stock</h3>
+                <p className="text-xs text-[#716D66]">Low-turnover products in the last 30 days</p>
+              </div>
+              <button
+                onClick={() => onNavigate('inventory')}
+                className="text-xs text-[#B89B65] hover:underline cursor-pointer"
+              >
+                View Inventory
+              </button>
+            </div>
+
+            {charts.slow_moving_stock && charts.slow_moving_stock.length > 0 ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="border-b border-[#F0EDE8]">
+                      <th className="pb-2 text-left font-medium text-[#716D66] uppercase tracking-wider">Product</th>
+                      <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">In Stock</th>
+                      <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">Unit Price</th>
+                      <th className="pb-2 text-right font-medium text-[#716D66] uppercase tracking-wider">Stock Value</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="flex flex-col items-center justify-center py-10 text-center">
-              <Package className="w-10 h-10 text-[#D8D2C7] mb-3" />
-              <p className="text-sm font-medium text-[#1A1A1A]">All stocked items are moving</p>
-              <p className="text-xs text-[#716D66] mt-1">No products with zero sales in the last 60 days.</p>
-            </div>
-          )}
+                  </thead>
+                  <tbody className="divide-y divide-[#F0EDE8]">
+                    {charts.slow_moving_stock.map((item: any, idx: number) => (
+                      <tr key={idx} className="hover:bg-[#FAFAF8] transition-colors">
+                        <td className="py-3 pr-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-8 h-8 rounded-md bg-[#F0EDE8] overflow-hidden shrink-0 border border-[#E5E0D8]">
+                              {item.image_url ? (
+                                <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" />
+                              ) : (
+                                <div className="w-full h-full flex items-center justify-center">
+                                  <ShoppingBag className="w-3.5 h-3.5 text-[#B89B65]" />
+                                </div>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <span className="font-medium text-[#1A1A1A] truncate block max-w-[160px]">{item.product_name}</span>
+                              <span className="text-[10px] text-[#716D66]">{item.category}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-3 text-right">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold border border-amber-200">
+                            {item.stock_quantity} units
+                          </span>
+                        </td>
+                        <td className="py-3 pr-3 text-right text-[#1A1A1A] tabular-nums">
+                          {formatCurrency(item.selling_price)}
+                        </td>
+                        <td className="py-3 text-right font-semibold text-[#1A1A1A] tabular-nums">
+                          {formatCurrency(item.selling_price * item.stock_quantity)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <Package className="w-10 h-10 text-[#D8D2C7] mb-3" />
+                <p className="text-sm font-medium text-[#1A1A1A]">All stocked items are moving</p>
+                <p className="text-xs text-[#716D66] mt-1">No slow-moving products detected.</p>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

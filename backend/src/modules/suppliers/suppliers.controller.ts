@@ -54,6 +54,15 @@ export class SuppliersController {
       next(err);
     }
   };
+
+  public sendPurchaseOrderEmail = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const { id } = req.params;
+      res.json(this.service.sendPurchaseOrderEmail(id, req.user!, req.body));
+    } catch (err) {
+      next(err);
+    }
+  };
 }
 
 export const suppliersController = new SuppliersController();

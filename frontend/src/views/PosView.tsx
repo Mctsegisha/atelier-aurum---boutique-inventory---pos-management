@@ -919,9 +919,9 @@ export function PosView() {
             <div id="printable-receipt" className="text-center font-sans space-y-4">
               <div className="space-y-1">
                 <span className="text-[10px] tracking-[0.25em] uppercase text-[#716D66] font-medium block">
-                  {completedReceipt.settings?.receipt_header || '*** HIRBIT STORE · HAWASSA ***\nPiyassa Mall, 1st Floor (Near Kibiru Hospital)'}
+                  {completedReceipt.settings?.receipt_header || '*** HIRBIT COLLECTION · HAWASSA ***\nPiyassa Mall, 1st Floor (Near Kibiru Hospital)'}
                 </span>
-                <h2 className="font-sans text-2xl font-semibold text-[#1A1A1A]">Hirbit Store</h2>
+                <h2 className="font-sans text-2xl font-semibold text-[#1A1A1A]">Hirbit Collection</h2>
                 <p className="text-[11px] text-[#716D66]">{completedReceipt.settings?.address || 'Hawassa Piyassa Mall, 1st Floor (Near Kibiru Hospital), Hawassa'}</p>
                 <p className="text-[11px] text-[#716D66]">{completedReceipt.settings?.phone || '+251 91 123 4567'}</p>
               </div>

@@ -1,6 +1,6 @@
 /**
  * Centralized Ethiopian Birr (ETB) Currency Formatting
- * Standardizes financial displays across Hirbit Store inventory, POS checkout, and reports.
+ * Standardizes financial displays across Hirbit Collection inventory, POS checkout, and reports.
  */
 
 export const DEFAULT_CURRENCY = 'ETB';

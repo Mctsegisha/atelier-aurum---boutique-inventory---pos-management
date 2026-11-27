@@ -16,7 +16,7 @@ import { ReportsView } from './views/ReportsView.tsx';
 import { EmployeesView } from './views/EmployeesView.tsx';
 import { SettingsView } from './views/SettingsView.tsx';
 import { AuditLogsView } from './views/AuditLogsView.tsx';
-import { CashManagementView } from './views/CashManagementView.tsx';
+import { AssetsView } from './views/AssetsView.tsx';
 import { ProfileView } from './views/ProfileView.tsx';
 import { ErrorBoundary } from './components/common/ErrorBoundary.tsx';
 import {
@@ -67,7 +67,7 @@ function MainApp() {
       <div className="min-h-screen bg-[#F9F8F6] flex items-center justify-center text-xs text-[#716D66]">
         <div className="text-center space-y-3">
           <div className="w-10 h-10 border-2 border-[#B89B65] border-t-transparent rounded-full animate-spin mx-auto" />
-          <h2 className="font-sans text-xl font-semibold text-[#1A1A1A]">Hirbit Store</h2>
+          <h2 className="font-sans text-xl font-semibold text-[#1A1A1A]">Hirbit Collection</h2>
           <p className="text-[#8C8275]">Initializing store management system...</p>
         </div>
       </div>
@@ -131,9 +131,8 @@ function MainApp() {
         return <SettingsView />;
       case 'audit':
         return <AuditLogsView />;
-      case 'cash-management':
-      case 'shift':
-        return <CashManagementView />;
+      case 'assets':
+        return <AssetsView />;
       case 'profile':
         return <ProfileView />;
       default:

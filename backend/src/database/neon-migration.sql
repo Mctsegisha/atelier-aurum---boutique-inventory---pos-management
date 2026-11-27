@@ -288,6 +288,8 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   received_date TIMESTAMPTZ,
   created_by_id TEXT NOT NULL REFERENCES profiles(id),
   notes TEXT,
+  email_sent_at TIMESTAMPTZ,
+  email_recipient TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_po_supplier ON purchase_orders(supplier_id);
@@ -297,7 +299,10 @@ CREATE INDEX IF NOT EXISTS idx_po_status ON purchase_orders(status);
 CREATE TABLE IF NOT EXISTS purchase_order_items (
   id TEXT PRIMARY KEY,
   po_id TEXT NOT NULL REFERENCES purchase_orders(id) ON DELETE CASCADE,
-  variant_id TEXT NOT NULL REFERENCES product_variants(id),
+  variant_id TEXT REFERENCES product_variants(id),
+  item_name TEXT,
+  item_sku TEXT,
+  is_custom INTEGER DEFAULT 0,
   quantity_ordered INTEGER NOT NULL,
   quantity_received INTEGER DEFAULT 0,
   unit_cost NUMERIC(10, 2) NOT NULL,
@@ -411,6 +416,28 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_read ON notifications(is_read);
 
+-- 27. Store Assets
+CREATE TABLE IF NOT EXISTS store_assets (
+  id TEXT PRIMARY KEY,
+  asset_tag TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  serial_number TEXT,
+  purchase_date DATE,
+  purchase_cost NUMERIC(12, 2) NOT NULL DEFAULT 0.0,
+  current_value NUMERIC(12, 2) DEFAULT 0.0,
+  condition TEXT NOT NULL DEFAULT 'good',
+  location TEXT,
+  assigned_to TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  registered_by_id TEXT REFERENCES profiles(id),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
+CREATE INDEX IF NOT EXISTS idx_store_assets_status ON store_assets(status);
+
 -- ====================================================================
 -- SEED DATA: Roles, Permissions, and Default Demo Profiles
 -- ====================================================================
@@ -427,6 +454,6 @@ INSERT INTO profiles (id, username, email, password_hash, full_name, role, is_ac
 ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, email = EXCLUDED.email, full_name = EXCLUDED.full_name;
 
 INSERT INTO business_settings (id, business_name, tagline, phone, email, address, currency_code, currency_symbol, tax_rate, low_stock_threshold, receipt_header, receipt_footer, allow_negative_inventory, return_policy_days) VALUES
-  ('cfg_default', 'Hirbit Store', 'Retail Inventory & Quality Goods', '+251 91 123 4567', 'contact@hirbitstore.com', 'Hawassa Piyassa Mall, 1st Floor (Near Kibiru Hospital), Hawassa', 'ETB', 'ETB', 0.1500, 3, '*** HIRBIT STORE · HAWASSA ***\nPiyassa Mall, 1st Floor (Near Kibiru Hospital)', 'Merchandise in original condition may be exchanged within 14 days.\nThank you for choosing Hirbit Store!', 0, 14)
+  ('cfg_default', 'Hirbit Collection', 'Retail Inventory & Quality Goods', '+251 91 123 4567', 'contact@hirbitcollection.com', 'Hawassa Piyassa Mall, 1st Floor (Near Kibiru Hospital), Hawassa', 'ETB', 'ETB', 0.1500, 3, '*** HIRBIT COLLECTION · HAWASSA ***\nPiyassa Mall, 1st Floor (Near Kibiru Hospital)', 'Merchandise in original condition may be exchanged within 14 days.\nThank you for choosing Hirbit Collection!', 0, 14)
 ON CONFLICT (id) DO UPDATE SET business_name = EXCLUDED.business_name, address = EXCLUDED.address, currency_code = EXCLUDED.currency_code, currency_symbol = EXCLUDED.currency_symbol, receipt_header = EXCLUDED.receipt_header, receipt_footer = EXCLUDED.receipt_footer;
 

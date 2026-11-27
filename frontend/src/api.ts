@@ -128,7 +128,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
       headers
     });
   } catch (networkErr: any) {
-    const errorMsg = `Unable to connect to Hirbit Store API server at ${url}. Please check your connection.`;
+    const errorMsg = `Unable to connect to Hirbit Collection API server at ${url}. Please check your connection.`;
     emitToast('error', errorMsg, 'Network Disconnected');
     throw new ApiError(errorMsg, 0);
   }
@@ -329,6 +329,23 @@ export const api = {
     request<any>('/api/suppliers/purchase-orders', { method: 'POST', body: JSON.stringify(data) }),
   receivePurchaseOrder: (id: string) =>
     request<any>(`/api/suppliers/purchase-orders/${id}/receive`, { method: 'POST' }),
+  sendPurchaseOrderEmail: (id: string, data: { to_email: string; subject: string; message: string }) =>
+    request<{ success: boolean; order_number: string; email_sent_at: string; email_recipient: string; mailto_url: string; message: string }>(
+      `/api/suppliers/purchase-orders/${id}/send-email`,
+      { method: 'POST', body: JSON.stringify(data) }
+    ),
+
+  // Store Assets
+  getAssets: (params?: { category?: string; status?: string; search?: string }) =>
+    request<{ assets: any[]; summary: { total_count: number; total_purchase_value: number; total_current_value: number; active_count: number; maintenance_count: number } }>(
+      `/api/assets${buildQueryString(params)}`
+    ),
+  createAsset: (data: any) =>
+    request<any>('/api/assets', { method: 'POST', body: JSON.stringify(data) }),
+  updateAsset: (id: string, data: any) =>
+    request<any>(`/api/assets/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteAsset: (id: string) =>
+    request<any>(`/api/assets/${id}`, { method: 'DELETE' }),
 
   // Expenses
   getExpenses: (params?: { categoryId?: string; startDate?: string; endDate?: string }) => {

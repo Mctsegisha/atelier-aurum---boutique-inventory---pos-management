@@ -1033,7 +1033,7 @@ export function ProductsView() {
                       {/* Brand */}
                       <td className="py-3 px-3">
                         <span className="text-xs text-[#1A1A1A] font-medium">
-                          {product.brand_name || 'Hirbit Store Collection'}
+                          {product.brand_name || 'Hirbit Collection'}
                         </span>
                       </td>
 

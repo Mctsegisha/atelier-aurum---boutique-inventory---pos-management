@@ -281,6 +281,8 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   total_cost REAL DEFAULT 0.0,
   expected_date TEXT,
   received_date TEXT,
+  email_sent_at DATETIME,
+  email_recipient TEXT,
   created_by_id TEXT NOT NULL,
   notes TEXT,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -292,7 +294,10 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
 CREATE TABLE IF NOT EXISTS purchase_order_items (
   id TEXT PRIMARY KEY,
   po_id TEXT NOT NULL,
-  variant_id TEXT NOT NULL,
+  variant_id TEXT,
+  item_name TEXT,
+  item_sku TEXT,
+  is_custom INTEGER DEFAULT 0,
   quantity_ordered INTEGER NOT NULL,
   quantity_received INTEGER DEFAULT 0,
   unit_cost REAL NOT NULL,
@@ -424,3 +429,26 @@ CREATE INDEX IF NOT EXISTS idx_cash_sessions_status ON cash_sessions(status);
 CREATE INDEX IF NOT EXISTS idx_cash_sessions_opened_at ON cash_sessions(opened_at DESC);
 CREATE INDEX IF NOT EXISTS idx_products_status_category ON products(status, category_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_category_date ON expenses(category_id, expense_date);
+
+-- 27. Store Assets
+CREATE TABLE IF NOT EXISTS store_assets (
+  id TEXT PRIMARY KEY,
+  asset_tag TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  serial_number TEXT,
+  purchase_date TEXT,
+  purchase_cost REAL NOT NULL DEFAULT 0.0,
+  current_value REAL DEFAULT 0.0,
+  condition TEXT NOT NULL DEFAULT 'good',
+  location TEXT,
+  assigned_to TEXT,
+  notes TEXT,
+  status TEXT NOT NULL DEFAULT 'active',
+  registered_by_id TEXT,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (registered_by_id) REFERENCES profiles(id)
+);
+CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
+CREATE INDEX IF NOT EXISTS idx_store_assets_status ON store_assets(status);

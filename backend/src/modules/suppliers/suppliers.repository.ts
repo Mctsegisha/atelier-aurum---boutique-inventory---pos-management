@@ -62,22 +62,61 @@ export class SuppliersRepository {
   }
 
   public getAllPurchaseOrders() {
-    return db.prepare(`
-      SELECT po.*, s.company_name as supplier_name, u.full_name as created_by_name,
+    const orders = db.prepare(`
+      SELECT po.*, s.company_name as supplier_name, s.email as supplier_email, u.full_name as created_by_name,
         (SELECT COUNT(*) FROM purchase_order_items poi WHERE poi.po_id = po.id) as item_count
       FROM purchase_orders po
       JOIN suppliers s ON po.supplier_id = s.id
       LEFT JOIN profiles u ON po.created_by_id = u.id
       ORDER BY po.created_at DESC
-    `).all();
+    `).all() as any[];
+
+    const itemsRows = db.prepare(`
+      SELECT poi.*, p.name as product_name, pv.sku as variant_sku, pv.size, pv.color
+      FROM purchase_order_items poi
+      LEFT JOIN product_variants pv ON poi.variant_id = pv.id
+      LEFT JOIN products p ON pv.product_id = p.id
+    `).all() as any[];
+
+    const itemsByPo = new Map<string, any[]>();
+    for (const row of itemsRows) {
+      const list = itemsByPo.get(row.po_id) || [];
+      list.push(row);
+      itemsByPo.set(row.po_id, list);
+    }
+
+    return orders.map(o => ({
+      ...o,
+      items: itemsByPo.get(o.id) || []
+    }));
   }
 
   public getPurchaseOrderById(id: string) {
-    return db.prepare('SELECT * FROM purchase_orders WHERE id = ?').get(id) as any;
+    return db.prepare(`
+      SELECT po.*, s.company_name as supplier_name, s.email as supplier_email
+      FROM purchase_orders po
+      LEFT JOIN suppliers s ON po.supplier_id = s.id
+      WHERE po.id = ?
+    `).get(id) as any;
   }
 
   public getPurchaseOrderItems(poId: string) {
-    return db.prepare('SELECT * FROM purchase_order_items WHERE po_id = ?').all(poId) as any[];
+    return db.prepare(`
+      SELECT poi.*, p.name as product_name, pv.sku as variant_sku, pv.size, pv.color
+      FROM purchase_order_items poi
+      LEFT JOIN product_variants pv ON poi.variant_id = pv.id
+      LEFT JOIN products p ON pv.product_id = p.id
+      WHERE poi.po_id = ?
+    `).all(poId) as any[];
+  }
+
+  public markPoEmailSent(poId: string, recipient: string) {
+    db.prepare(`
+      UPDATE purchase_orders
+      SET email_sent_at = NOW(), email_recipient = ?
+      WHERE id = ?
+    `).run(recipient, poId);
+    return this.getPurchaseOrderById(poId);
   }
 
   public executeTransaction<T>(fn: () => T): T {

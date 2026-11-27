@@ -14,7 +14,7 @@ import {
   Settings,
   History,
   Clock,
-  Wallet,
+  Monitor,
   Building2,
   ChevronDown,
   ChevronsLeft,
@@ -64,8 +64,7 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
         {
           title: 'FINANCE',
           items: [
-            { id: 'sales', label: 'My Sales History', icon: Receipt },
-            { id: 'shift', label: 'Cash Management', icon: Wallet }
+            { id: 'sales', label: 'My Sales History', icon: Receipt }
           ]
         },
         {
@@ -91,14 +90,14 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
           items: [
             { id: 'products', label: 'Product Catalog', icon: Shirt },
             { id: 'inventory', label: 'Inventory & Stock', icon: Boxes },
-            { id: 'suppliers', label: 'Suppliers & Orders', icon: Truck }
+            { id: 'suppliers', label: 'Suppliers & Orders', icon: Truck },
+            { id: 'assets', label: 'Asset Registration', icon: Monitor }
           ]
         },
         {
           title: 'FINANCE',
           items: [
             { id: 'sales', label: 'Sales & Returns', icon: Receipt },
-            { id: 'shift', label: 'Cash Management', icon: Wallet },
             { id: 'expenses', label: 'Store Expenses', icon: ReceiptText },
             { id: 'reports', label: 'Store Reports', icon: BarChart3 }
           ]
@@ -125,14 +124,14 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
         items: [
           { id: 'products', label: 'Product Catalog', icon: Shirt },
           { id: 'inventory', label: 'Inventory & Stock', icon: Boxes },
-          { id: 'suppliers', label: 'Suppliers & Orders', icon: Truck }
+          { id: 'suppliers', label: 'Suppliers & Orders', icon: Truck },
+          { id: 'assets', label: 'Asset Registration', icon: Monitor }
         ]
       },
       {
         title: 'FINANCE',
         items: [
           { id: 'sales', label: 'Sales & Refunds', icon: Receipt },
-          { id: 'shift', label: 'Cash Management', icon: Wallet },
           { id: 'expenses', label: 'Operational Expenses', icon: ReceiptText },
           { id: 'reports', label: 'Financial & Analytics', icon: BarChart3 }
         ]
@@ -166,7 +165,7 @@ export function Sidebar({ currentView, onNavigate }: SidebarProps) {
           {!isCollapsed && (
             <div className="min-w-0 flex-1 font-sans">
               <span className="block text-sm font-bold text-slate-900 tracking-tight leading-tight truncate font-sans">
-                Hirbit Store
+                Hirbit Collection
               </span>
               <p className="text-[11px] text-gray-400 font-normal leading-tight mt-0.5 truncate">
                 Boutique ERP

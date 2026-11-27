@@ -51,14 +51,14 @@ export function Header({ currentView, onNavigate }: HeaderProps) {
       case 'sales': return 'Sales & Receipts';
       case 'customers': return 'Customers';
       case 'suppliers': return 'Suppliers & Orders';
+      case 'assets': return 'Asset Registration';
       case 'expenses': return 'Store Expenses';
       case 'reports': return 'Financial Analytics';
       case 'employees': return 'Staff & Roles';
       case 'settings': return 'Store Settings';
       case 'audit': return 'Security Audit Logs';
-      case 'shift': return 'Cash Management';
       case 'profile': return 'My Profile';
-      default: return 'Hirbit Store';
+      default: return 'Hirbit Collection';
     }
   };
 

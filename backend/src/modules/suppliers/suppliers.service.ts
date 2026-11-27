@@ -58,14 +58,25 @@ export class SuppliersService {
       `).run(poId, orderNumber, supplier_id, totalCost, expected_date || null, user.id, notes || null);
 
       const insertPoItem = db.prepare(`
-        INSERT INTO purchase_order_items (id, po_id, variant_id, quantity_ordered, quantity_received, unit_cost, total_cost)
-        VALUES (?, ?, ?, ?, 0, ?, ?)
+        INSERT INTO purchase_order_items (id, po_id, variant_id, item_name, item_sku, is_custom, quantity_ordered, quantity_received, unit_cost, total_cost)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
       `);
 
       for (const it of items) {
         const poiId = generateId('poi');
         const lineCost = Number(it.quantity_ordered) * Number(it.unit_cost);
-        insertPoItem.run(poiId, poId, it.variant_id, it.quantity_ordered, it.unit_cost, lineCost);
+        const isCustom = Boolean(it.is_custom || !it.variant_id);
+        insertPoItem.run(
+          poiId,
+          poId,
+          isCustom ? null : it.variant_id,
+          isCustom ? (it.item_name?.trim() || 'Custom Item') : null,
+          isCustom ? (it.item_sku?.trim() || null) : null,
+          isCustom ? 1 : 0,
+          it.quantity_ordered,
+          it.unit_cost,
+          lineCost
+        );
       }
 
       auditService.log(user.id, 'CREATE_PURCHASE_ORDER', 'PURCHASE_ORDER', poId, { orderNumber, totalCost });
@@ -87,18 +98,22 @@ export class SuppliersService {
       const items = this.repo.getPurchaseOrderItems(poId);
 
       for (const it of items) {
-        const inv = db.prepare('SELECT quantity FROM inventory WHERE variant_id = ?').get(it.variant_id) as any;
-        const prevQty = inv ? inv.quantity : 0;
         const qtyReceived = it.quantity_ordered;
-        const newQty = prevQty + qtyReceived;
-
         db.prepare('UPDATE purchase_order_items SET quantity_received = ? WHERE id = ?').run(qtyReceived, it.id);
-        db.prepare('UPDATE inventory SET quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE variant_id = ?').run(newQty, it.variant_id);
 
-        db.prepare(`
-          INSERT INTO inventory_movements (id, variant_id, previous_quantity, quantity_changed, new_quantity, movement_type, reason, reference_id, user_id)
-          VALUES (?, ?, ?, ?, ?, 'received', 'Received stock from PO', ?, ?)
-        `).run(generateId('mov'), it.variant_id, prevQty, qtyReceived, newQty, po.order_number, user.id);
+        // Only update catalog inventory for catalogued variants
+        if (!it.is_custom && it.variant_id) {
+          const inv = db.prepare('SELECT quantity FROM inventory WHERE variant_id = ?').get(it.variant_id) as any;
+          const prevQty = inv ? inv.quantity : 0;
+          const newQty = prevQty + qtyReceived;
+
+          db.prepare('UPDATE inventory SET quantity = ?, updated_at = CURRENT_TIMESTAMP WHERE variant_id = ?').run(newQty, it.variant_id);
+
+          db.prepare(`
+            INSERT INTO inventory_movements (id, variant_id, previous_quantity, quantity_changed, new_quantity, movement_type, reason, reference_id, user_id)
+            VALUES (?, ?, ?, ?, ?, 'received', 'Received stock from PO', ?, ?)
+          `).run(generateId('mov'), it.variant_id, prevQty, qtyReceived, newQty, po.order_number, user.id);
+        }
       }
 
       db.prepare("UPDATE purchase_orders SET status = 'received', received_date = datetime('now') WHERE id = ?").run(poId);
@@ -114,6 +129,32 @@ export class SuppliersService {
     });
 
     return { message: 'Purchase order received and stock replenished.' };
+  }
+
+  public sendPurchaseOrderEmail(poId: string, user: AuthUser, body: { to_email: string; subject: string; message: string }) {
+    const po = this.repo.getPurchaseOrderById(poId);
+    if (!po) {
+      throw new NotFoundError('Purchase order not found.');
+    }
+
+    const updated = this.repo.markPoEmailSent(poId, body.to_email.trim());
+
+    auditService.log(user.id, 'SEND_PO_EMAIL', 'PURCHASE_ORDER', poId, {
+      orderNumber: po.order_number,
+      to_email: body.to_email.trim(),
+      subject: body.subject
+    });
+
+    const mailtoUrl = `mailto:${encodeURIComponent(body.to_email.trim())}?subject=${encodeURIComponent(body.subject)}&body=${encodeURIComponent(body.message)}`;
+
+    return {
+      success: true,
+      order_number: po.order_number,
+      email_sent_at: updated?.email_sent_at || new Date().toISOString(),
+      email_recipient: body.to_email.trim(),
+      mailto_url: mailtoUrl,
+      message: `Purchase Order ${po.order_number} email logged for ${body.to_email.trim()}.`
+    };
   }
 }
 

@@ -24,7 +24,7 @@ async function bootstrap() {
 
   // 3. Start Server
   const server = app.listen(env.PORT, '0.0.0.0', () => {
-    logger.info(`[Hirbit Store] Store Management Server listening on port ${env.PORT} (${env.NODE_ENV} mode)`);
+    logger.info(`[Hirbit Collection] Store Management Server listening on port ${env.PORT} (${env.NODE_ENV} mode)`);
   });
 
   // 4. Graceful Shutdown Handler

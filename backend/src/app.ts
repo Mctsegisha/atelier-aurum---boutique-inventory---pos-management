@@ -25,6 +25,7 @@ import settingsRouter from './modules/settings/settings.routes.js';
 import shiftsRouter from './modules/shifts/shifts.routes.js';
 import cashSessionsRouter from './modules/cash-sessions/cash-sessions.routes.js';
 import auditRouter from './modules/audit/audit.routes.js';
+import assetsRouter from './modules/assets/assets.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -47,7 +48,7 @@ export function createApp(): Express {
   app.get('/api/health', (req, res) => {
     res.json({
       status: 'ok',
-      store: 'Hirbit Store',
+      store: 'Hirbit Collection',
       environment: env.NODE_ENV,
       timestamp: new Date().toISOString()
     });
@@ -69,6 +70,7 @@ export function createApp(): Express {
   app.use('/api/shifts', shiftsRouter);
   app.use('/api/cash-sessions', cashSessionsRouter);
   app.use('/api/audit', auditRouter);
+  app.use('/api/assets', assetsRouter);
 
   // 6. Production Static Assets Serving (SPA Support)
   const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');

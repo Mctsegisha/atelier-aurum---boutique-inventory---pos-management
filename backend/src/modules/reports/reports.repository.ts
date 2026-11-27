@@ -781,6 +781,23 @@ export class ReportsRepository {
       ) sub
     `).get() as { count: any };
 
+    const fastMoving = db.prepare(`
+      SELECT COUNT(*) as count FROM (
+        SELECT p.id
+        FROM products p
+        JOIN product_variants pv ON pv.product_id = p.id
+        JOIN sale_items si ON si.variant_id = pv.id
+        JOIN sales s ON si.sale_id = s.id
+        WHERE p.status = 'active'
+          AND s.created_at >= NOW() - INTERVAL '30 days'
+          AND s.payment_status != 'refunded'
+          AND s.payment_status != 'voided'
+          AND s.payment_status != 'cancelled'
+        GROUP BY p.id
+        HAVING COALESCE(SUM(si.quantity), 0) >= 3
+      ) sub
+    `).get() as { count: any };
+
     const valuation = db.prepare(`
       SELECT
         COALESCE(SUM(i.quantity * COALESCE(pv.selling_price, p.selling_price, 0)), 0) as retail_value,
@@ -797,6 +814,7 @@ export class ReportsRepository {
       totalStock: Number(totalStock?.total || 0),
       lowStockCount: Number(lowStock?.count || 0),
       slowMovingCount: Number(slowMoving?.count || 0),
+      fastMovingCount: Number(fastMoving?.count || 0),
       inventoryRetailValue: Math.round(Number(valuation?.retail_value || 0) * 100) / 100,
       inventoryCostValue: Math.round(Number(valuation?.cost_value || 0) * 100) / 100
     };
@@ -1036,6 +1054,64 @@ export class ReportsRepository {
       selling_price: Math.round(Number(r.selling_price || 0) * 100) / 100,
       units_sold: Number(r.units_sold || 0)
     }));
+  }
+
+  public getFastMovingStock() {
+    const sql = `
+      SELECT
+        p.id as product_id,
+        p.name as product_name,
+        p.image_url,
+        COALESCE(c.name, 'Uncategorized') as category,
+        COALESCE((SELECT SUM(inv.quantity) FROM inventory inv JOIN product_variants pv2 ON inv.variant_id = pv2.id WHERE pv2.product_id = p.id), 0) as stock_quantity,
+        COALESCE(p.selling_price, 0) as selling_price,
+        COALESCE(SUM(si.quantity), 0) as units_sold,
+        COALESCE(SUM(si.total), 0) as total_revenue
+      FROM products p
+      JOIN product_variants pv ON pv.product_id = p.id
+      JOIN sale_items si ON si.variant_id = pv.id
+      JOIN sales s ON si.sale_id = s.id
+      LEFT JOIN categories c ON p.category_id = c.id
+      WHERE p.status = 'active'
+        AND s.created_at >= NOW() - INTERVAL '30 days'
+        AND s.payment_status != 'refunded'
+        AND s.payment_status != 'voided'
+        AND s.payment_status != 'cancelled'
+      GROUP BY p.id, p.name, p.image_url, c.name, p.selling_price
+      HAVING COALESCE(SUM(si.quantity), 0) > 0
+      ORDER BY units_sold DESC, total_revenue DESC
+      LIMIT 10
+    `;
+    const rows = db.prepare(sql).all() as any[];
+    return rows.map(r => ({
+      product_id: r.product_id,
+      product_name: r.product_name,
+      image_url: r.image_url,
+      category: r.category,
+      stock_quantity: Number(r.stock_quantity || 0),
+      selling_price: Math.round(Number(r.selling_price || 0) * 100) / 100,
+      units_sold: Number(r.units_sold || 0),
+      total_revenue: Math.round(Number(r.total_revenue || 0) * 100) / 100
+    }));
+  }
+
+  public getRegisteredItemsSummary() {
+    const row = db.prepare(`
+      SELECT
+        COUNT(CASE WHEN created_at >= CURRENT_DATE THEN 1 END) as registered_today,
+        COUNT(CASE WHEN created_at >= CURRENT_DATE - INTERVAL '6 days' THEN 1 END) as registered_this_week,
+        COUNT(CASE WHEN to_char(created_at, 'YYYY-MM') = to_char(CURRENT_DATE, 'YYYY-MM') THEN 1 END) as registered_this_month,
+        COUNT(*) as total_registered
+      FROM products
+      WHERE status = 'active'
+    `).get() as any;
+
+    return {
+      today: Number(row?.registered_today || 0),
+      this_week: Number(row?.registered_this_week || 0),
+      this_month: Number(row?.registered_this_month || 0),
+      total: Number(row?.total_registered || 0)
+    };
   }
 }
 

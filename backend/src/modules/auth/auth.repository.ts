@@ -27,11 +27,11 @@ export class AuthRepository {
 
     // Brand alias support: If admin@aurastore.et or aurastore domain is entered, map to corresponding staff
     if (!user) {
-      if (term === 'admin@aurastore.et' || term === 'owner@aurastore.et') {
+      if (term === 'admin@aurastore.et' || term === 'owner@aurastore.et' || term === 'admin@hirbitcollection.com') {
         user = db.prepare(`SELECT * FROM profiles WHERE role = 'admin' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
-      } else if (term === 'manager@aurastore.et' || term === 'store@aurastore.et') {
+      } else if (term === 'manager@aurastore.et' || term === 'store@aurastore.et' || term === 'storeperson@hirbitcollection.com') {
         user = db.prepare(`SELECT * FROM profiles WHERE role = 'store_person' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
-      } else if (term === 'sales@aurastore.et' || term === 'cashier@aurastore.et') {
+      } else if (term === 'sales@aurastore.et' || term === 'cashier@aurastore.et' || term === 'sales@hirbitcollection.com') {
         user = db.prepare(`SELECT * FROM profiles WHERE role = 'sales' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
       }
     }

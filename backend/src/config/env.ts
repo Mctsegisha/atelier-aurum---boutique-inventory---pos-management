@@ -20,7 +20,7 @@ const envSchema = z.object({
   CORS_ORIGIN: z.string().default('*'),
   DEMO_MODE: z.coerce.boolean().default(true),
   DEMO_SECRET_KEY: z.string().default('hirbit-demo-access-key-2026'),
-  STORE_NAME: z.string().default('Hirbit Store'),
+  STORE_NAME: z.string().default('Hirbit Collection'),
   STORE_ADDRESS: z.string().default('Hawassa Piyassa Mall, 1st Floor (Near Kibiru Hospital), Hawassa'),
   DEFAULT_CURRENCY: z.string().default('ETB')
 });
