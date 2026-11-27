@@ -64,7 +64,7 @@ export function Header({ currentView, onNavigate, onOpenMobileMenu }: HeaderProp
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-[#F9F8F6]/95 backdrop-blur-md border-b border-[#E5E0D8] px-3 sm:px-5 py-2 flex items-center justify-between gap-2 sm:gap-6 transition-colors">
+    <header className="sticky top-0 z-30 bg-white lg:bg-[#F9F8F6]/95 backdrop-blur-md border-b border-[#E5E0D8] px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 sm:gap-6 transition-colors">
       {/* Zone 1: Mobile Drawer Toggle + Current View Title */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         {onOpenMobileMenu && (

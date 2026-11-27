@@ -3,10 +3,8 @@ import { useAuth } from '../../context/AuthContext.tsx';
 import {
   LayoutGrid,
   ShoppingCart,
-  Shirt,
   Boxes,
   BarChart3,
-  Monitor,
   Receipt,
   Users,
   UserCheck
@@ -29,28 +27,18 @@ export function MobileBottomNav({ currentView, onNavigate }: MobileBottomNavProp
   const getItems = (): BottomNavItem[] => {
     if (role === 'sales') {
       return [
-        { id: 'pos', label: 'POS', icon: ShoppingCart },
+        { id: 'pos', label: 'Point of Sale', icon: ShoppingCart },
         { id: 'sales', label: 'Sales', icon: Receipt },
         { id: 'customers', label: 'Customers', icon: Users },
         { id: 'profile', label: 'Profile', icon: UserCheck }
       ];
     }
 
-    if (role === 'store_person') {
-      return [
-        { id: 'dashboard', label: 'Home', icon: LayoutGrid },
-        { id: 'pos', label: 'POS', icon: ShoppingCart },
-        { id: 'products', label: 'Catalog', icon: Shirt },
-        { id: 'inventory', label: 'Stock', icon: Boxes },
-        { id: 'assets', label: 'Assets', icon: Monitor }
-      ];
-    }
-
     return [
-      { id: 'dashboard', label: 'Home', icon: LayoutGrid },
-      { id: 'pos', label: 'POS', icon: ShoppingCart },
-      { id: 'products', label: 'Catalog', icon: Shirt },
-      { id: 'inventory', label: 'Stock', icon: Boxes },
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+      { id: 'pos', label: 'Point of Sale', icon: ShoppingCart },
+      { id: 'inventory', label: 'Inventory', icon: Boxes },
+      { id: 'sales', label: 'Sales', icon: Receipt },
       { id: 'reports', label: 'Reports', icon: BarChart3 }
     ];
   };
@@ -61,9 +49,9 @@ export function MobileBottomNav({ currentView, onNavigate }: MobileBottomNavProp
   return (
     <nav
       aria-label="Mobile Navigation"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E0D8] px-1.5 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(0,0,0,0.04)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-[#E5E0D8] px-1 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(0,0,0,0.03)]"
     >
-      <div className={`grid ${gridColsClass} gap-1 max-w-full`}>
+      <div className={`grid ${gridColsClass} gap-0.5 max-w-full`}>
         {items.map((item) => {
           const Icon = item.icon;
           const isActive = currentView === item.id;
@@ -72,13 +60,13 @@ export function MobileBottomNav({ currentView, onNavigate }: MobileBottomNavProp
               key={item.id}
               type="button"
               onClick={() => onNavigate(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-lg transition-colors cursor-pointer min-w-0 ${
+              className={`flex flex-col items-center justify-center gap-1 py-1 px-0.5 transition-colors cursor-pointer min-w-0 ${
                 isActive
-                  ? 'bg-[#EAF3EE] text-[#1C4E3D] font-semibold'
-                  : 'text-slate-500 hover:text-slate-900 hover:bg-gray-100/70'
+                  ? 'text-[#1C4E3D] font-semibold'
+                  : 'text-slate-500 hover:text-slate-900 font-medium'
               }`}
             >
-              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#1C4E3D]' : 'text-slate-500'}`} />
+              <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#1C4E3D]' : 'text-slate-500'}`} />
               <span className="text-[10px] leading-tight truncate max-w-full">
                 {item.label}
               </span>
