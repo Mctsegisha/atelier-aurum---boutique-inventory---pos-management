@@ -1,6 +1,7 @@
 import { Response, NextFunction } from 'express';
 import { AuthenticatedRequest } from '../../middleware/authenticate.js';
 import { settingsService, SettingsService } from './settings.service.js';
+import { BackupRange } from './settings.repository.js';
 
 export class SettingsController {
   constructor(private readonly service: SettingsService = settingsService) {}
@@ -20,7 +21,27 @@ export class SettingsController {
       next(err);
     }
   };
+
+  public exportBackup = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const range = (req.query.range as BackupRange) || 'daily';
+      const startDate = req.query.start_date as string | undefined;
+      const endDate = req.query.end_date as string | undefined;
+      const backup = this.service.exportBackup(req.user!, range, startDate, endDate);
+      res.json(backup);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public restoreBackup = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const result = this.service.restoreBackup(req.user!, req.body);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
 }
 
 export const settingsController = new SettingsController();
-

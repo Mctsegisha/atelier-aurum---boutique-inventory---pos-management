@@ -32,7 +32,8 @@ import {
   Eye,
   SlidersHorizontal,
   RefreshCw,
-  Copy
+  Copy,
+  Upload
 } from 'lucide-react';
 
 interface VariantFormRow {
@@ -86,6 +87,62 @@ export function ProductsView() {
   const [formMinStock, setFormMinStock] = useState<number>(3);
   const [formDeadStockDays, setFormDeadStockDays] = useState<number>(60);
   const [formImageUrl, setFormImageUrl] = useState<string>('');
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+
+  const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    setImageUploadError(null);
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setImageUploadError('Please select a valid image file (PNG, JPG, WebP, etc.).');
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setImageUploadError('Image file must be 5 MB or smaller.');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 800;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.82);
+          setFormImageUrl(compressed);
+        } else {
+          setFormImageUrl(dataUrl);
+        }
+      };
+      img.onerror = () => {
+        setImageUploadError('Could not process the selected image.');
+      };
+      img.src = dataUrl;
+    };
+    reader.onerror = () => {
+      setImageUploadError('Failed to read image file.');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
   const [formStatus, setFormStatus] = useState<'active' | 'archived' | 'draft' | 'pending_approval' | 'rejected'>('active');
   const [pendingCount, setPendingCount] = useState<number>(0);
   const [rejectingProduct, setRejectingProduct] = useState<Product | null>(null);
@@ -1843,12 +1900,44 @@ export function ProductsView() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   <div className="md:col-span-2 space-y-3">
                     <div>
-                      <label className="block text-xs font-medium text-[#1A1A1A] mb-1">Image URL</label>
+                      <label className="block text-xs font-medium text-[#1A1A1A] mb-1">Upload Product Image or Paste URL</label>
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <label className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#1C4E3D] hover:bg-[#143B2E] text-white rounded-lg text-xs font-medium cursor-pointer transition-colors">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Upload Image</span>
+                          <input
+                            type="file"
+                            accept="image/*"
+                            onChange={handleImageFileUpload}
+                            className="hidden"
+                          />
+                        </label>
+                        {formImageUrl && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFormImageUrl('');
+                              setImageUploadError(null);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-[#E5E0D8] hover:border-red-300 text-red-600 rounded-lg text-xs font-medium cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Remove Image</span>
+                          </button>
+                        )}
+                      </div>
+                      {imageUploadError && (
+                        <p className="text-[11px] text-red-600 mb-1.5">{imageUploadError}</p>
+                      )}
                       <input
-                        type="url"
-                        placeholder="https://... or select preset below"
-                        value={formImageUrl}
-                        onChange={e => setFormImageUrl(e.target.value)}
+                        type="text"
+                        placeholder="https://... or upload an image above"
+                        value={formImageUrl.startsWith('data:image/') ? 'Uploaded image attached (ready to save)' : formImageUrl}
+                        onChange={e => {
+                          setImageUploadError(null);
+                          setFormImageUrl(e.target.value);
+                        }}
+                        readOnly={formImageUrl.startsWith('data:image/')}
                         className="w-full p-2 bg-[#F9F8F6] border border-[#E5E0D8] rounded-lg text-xs"
                       />
                     </div>

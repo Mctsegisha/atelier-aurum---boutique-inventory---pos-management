@@ -378,10 +378,17 @@ export const api = {
   updateUser: (id: string, data: any) => request<User>(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   toggleUserActive: (id: string) => request<any>(`/api/users/${id}/toggle-active`, { method: 'PATCH' }),
 
-  // Settings
+  // Settings & Data Backup / Restore
   getSettings: () => request<BusinessSettings>('/api/settings'),
   updateSettings: (data: Partial<BusinessSettings>) =>
     request<BusinessSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  exportBackup: (params: { range: 'daily' | 'weekly' | 'monthly' | 'custom' | 'all'; start_date?: string; end_date?: string }) =>
+    request<any>(`/api/settings/backup${buildQueryString(params)}`),
+  restoreBackup: (payload: { version?: string; exported_at?: string; data: Record<string, any[]> }) =>
+    request<{ success: boolean; message: string; restored_tables: number; total_rows_restored: number; table_counts: Record<string, number> }>('/api/settings/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    }),
 
   // Shifts
   getCurrentShift: () => request<{ shift: any | null }>('/api/shifts/current'),

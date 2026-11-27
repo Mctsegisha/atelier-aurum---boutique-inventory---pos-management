@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAssetSchema, updateAssetSchema } from '../src/modules/assets/assets.schemas.js';
 import { createPoSchema, sendPoEmailSchema } from '../src/modules/suppliers/suppliers.schemas.js';
+import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema } from '../src/modules/settings/settings.schemas.js';
 
 describe('Asset Registration Validation Schemas', () => {
   it('should validate a complete asset registration payload', () => {
@@ -78,5 +79,45 @@ describe('Suppliers PO Custom Line Items & Email Schemas', () => {
       message: 'Please process our purchase order.'
     });
     assert.equal(parsed.to_email, 'orders@supplier.com');
+  });
+});
+
+describe('Settings, Backup Export & Restore Schemas', () => {
+  it('should validate backupQuerySchema for daily, weekly, monthly, custom, and all ranges', () => {
+    for (const range of ['daily', 'weekly', 'monthly', 'all'] as const) {
+      const parsed = backupQuerySchema.query.parse({ range });
+      assert.equal(parsed.range, range);
+    }
+
+    const custom = backupQuerySchema.query.parse({
+      range: 'custom',
+      start_date: '2026-11-01',
+      end_date: '2026-11-28'
+    });
+    assert.equal(custom.range, 'custom');
+    assert.equal(custom.start_date, '2026-11-01');
+  });
+
+  it('should validate restoreBackupSchema payload', () => {
+    const parsed = restoreBackupSchema.body.parse({
+      version: '1.0',
+      exported_at: '2026-11-28T00:00:00.000Z',
+      data: {
+        business_settings: [{ id: 'cfg_default', business_name: 'Hirbit Collection' }]
+      }
+    });
+    assert.equal(parsed.data.business_settings.length, 1);
+  });
+
+  it('should validate updateSettingsSchema with empty optional strings and numeric flags', () => {
+    const parsed = updateSettingsSchema.body.parse({
+      business_name: 'Hirbit Collection',
+      tagline: '',
+      email: '',
+      tax_rate: 0.15,
+      allow_negative_inventory: 0
+    });
+    assert.equal(parsed.business_name, 'Hirbit Collection');
+    assert.equal(parsed.tax_rate, 0.15);
   });
 });

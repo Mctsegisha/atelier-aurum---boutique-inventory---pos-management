@@ -13,8 +13,23 @@ export const updateSettingsSchema = {
     low_stock_threshold: z.coerce.number().int().min(0).optional(),
     receipt_header: z.string().max(500).optional().nullable(),
     receipt_footer: z.string().max(500).optional().nullable(),
-    allow_negative_inventory: z.coerce.boolean().optional(),
+    allow_negative_inventory: z.union([z.boolean(), z.number(), z.string()]).optional(),
     return_policy_days: z.coerce.number().int().min(0).optional()
   })
 };
 
+export const backupQuerySchema = {
+  query: z.object({
+    range: z.enum(['daily', 'weekly', 'monthly', 'custom', 'all']).default('daily'),
+    start_date: z.string().optional(),
+    end_date: z.string().optional()
+  })
+};
+
+export const restoreBackupSchema = {
+  body: z.object({
+    version: z.string().optional(),
+    exported_at: z.string().optional(),
+    data: z.record(z.string(), z.array(z.record(z.string(), z.any())))
+  })
+};
