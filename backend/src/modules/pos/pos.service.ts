@@ -21,7 +21,26 @@ export class PosService {
       }
     }
 
-    const { tax_rate, allow_negative_inventory } = this.repo.getBusinessSettings();
+    const businessSettings = this.repo.getBusinessSettings();
+    const { tax_rate, allow_negative_inventory } = businessSettings;
+
+    // Resolve & validate Payment Channel if provided
+    let resolvedChannel: any = null;
+    if (input.payment_channel_id) {
+      resolvedChannel = this.repo.getPaymentChannelById(input.payment_channel_id);
+      if (!resolvedChannel) {
+        throw new BadRequestError('Selected payment channel does not exist.');
+      }
+      if (!Number(resolvedChannel.is_active ?? 1)) {
+        throw new BadRequestError(`Payment channel "${resolvedChannel.name}" has been retired.`);
+      }
+      if (Number(resolvedChannel.ask_reference || 0) === 1 && !(input.payment_reference && input.payment_reference.trim())) {
+        throw new BadRequestError(`Please enter a payment reference number for ${resolvedChannel.name}.`);
+      }
+    }
+
+    const effectivePaymentMethod = resolvedChannel ? resolvedChannel.name : input.payment_method;
+    const effectiveReference = input.payment_reference?.trim() || null;
 
     // 2. Validate Items & Compute Financials in Integer Cents
     let subtotalCents = 0;
@@ -97,7 +116,10 @@ export class PosService {
         taxRate: effectiveTaxRate,
         taxCents,
         totalCents: grandTotalCents,
-        paymentMethod: input.payment_method,
+        paymentMethod: effectivePaymentMethod,
+        paymentChannelId: resolvedChannel?.id || null,
+        paymentChannelName: resolvedChannel?.name || effectivePaymentMethod,
+        paymentReference: effectiveReference,
         notes: input.notes || null,
         idempotencyKey: input.idempotency_key || null
       });
@@ -144,14 +166,17 @@ export class PosService {
       this.repo.insertPayment(
         paymentId,
         saleId,
-        input.payment_method,
+        effectivePaymentMethod,
         grandTotalCents,
-        `TXN_${Date.now()}`
+        effectiveReference || `TXN_${Date.now()}`,
+        resolvedChannel?.id || null,
+        resolvedChannel?.name || effectivePaymentMethod
       );
 
       // Shift Update
-      const cashCents = input.payment_method === 'cash' ? grandTotalCents : 0;
-      const cardCents = input.payment_method === 'card' ? grandTotalCents : 0;
+      const isCashDrawer = resolvedChannel ? resolvedChannel.kind === 'cash_drawer' : input.payment_method === 'cash';
+      const cashCents = isCashDrawer ? grandTotalCents : 0;
+      const cardCents = !isCashDrawer ? grandTotalCents : 0;
       this.repo.updateActiveShiftStats(cashierId, cashCents, cardCents, grandTotalCents);
 
       return {
@@ -180,8 +205,29 @@ export class PosService {
         tax_amount: taxCents / 100,
         vat_amount: taxCents / 100,
         total_amount: result.totalAmount,
-        payment_method: input.payment_method,
+        payment_method: effectivePaymentMethod,
+        payment_channel_id: resolvedChannel?.id || null,
+        payment_channel_name: resolvedChannel?.name || effectivePaymentMethod,
+        payment_reference: effectiveReference,
         cashier_id: cashierId,
+        cashier_name: this.repo.getCashierName(cashierId),
+        items: validatedItems.map(({ variant, quantity, itemTotalCents }) => ({
+          product_name: variant.product_name,
+          variant_details: `${variant.size} · ${variant.color}`,
+          quantity,
+          unit_price: variant.selling_price_cents / 100,
+          total: itemTotalCents / 100
+        })),
+        settings: {
+          business_name: businessSettings.business_name,
+          tagline: businessSettings.tagline,
+          phone: businessSettings.phone,
+          email: businessSettings.email,
+          address: businessSettings.address,
+          currency_symbol: businessSettings.currency_symbol,
+          receipt_header: businessSettings.receipt_header,
+          receipt_footer: businessSettings.receipt_footer
+        },
         created_at: new Date().toISOString()
       }
     };

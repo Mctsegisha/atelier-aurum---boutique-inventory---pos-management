@@ -1,7 +1,8 @@
 import { SettingsRepository, settingsRepository, BackupRange } from './settings.repository.js';
 import { auditService } from '../audit/audit.service.js';
 import { AuthUser } from '../../middleware/authenticate.js';
-import { BadRequestError } from '../../errors/AppError.js';
+import { BadRequestError, NotFoundError } from '../../errors/AppError.js';
+import { generateId } from '../../utils/idGenerator.js';
 
 export class SettingsService {
   constructor(private readonly repo: SettingsRepository = settingsRepository) {}
@@ -41,6 +42,60 @@ export class SettingsService {
       message: `Backup restored successfully (${result.total_rows_restored} records across ${result.restored_tables} tables).`,
       ...result
     };
+  }
+
+  public getPaymentChannels(activeOnly = false) {
+    return this.repo.getPaymentChannels(activeOnly);
+  }
+
+  public createPaymentChannel(
+    user: AuthUser,
+    body: {
+      code?: string;
+      name: string;
+      kind: string;
+      provider?: string | null;
+      account_number?: string | null;
+      ask_reference?: boolean | number;
+    }
+  ) {
+    const slug = body.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const code = (body.code && body.code.trim()) || `${slug}_${Date.now().toString().slice(-4)}`;
+    const askRef = typeof body.ask_reference === 'boolean' ? (body.ask_reference ? 1 : 0) : Number(body.ask_reference || 0);
+
+    const channel = this.repo.createOrReactivatePaymentChannel({
+      id: generateId('ch'),
+      code,
+      name: body.name.trim(),
+      kind: body.kind,
+      provider: body.provider?.trim() || null,
+      account_number: body.account_number?.trim() || null,
+      ask_reference: askRef
+    });
+
+    auditService.log(user.id, 'ADD_PAYMENT_CHANNEL', 'PAYMENT_CHANNEL', channel?.id || code, {
+      name: body.name,
+      kind: body.kind,
+      code
+    });
+    return channel;
+  }
+
+  public toggleRetirePaymentChannel(id: string, user: AuthUser) {
+    const existing = this.repo.getPaymentChannelById(id);
+    if (!existing) {
+      throw new NotFoundError('Payment channel not found.');
+    }
+    if (Number(existing.is_default || 0) === 1) {
+      throw new BadRequestError('The default Cash drawer channel cannot be retired.');
+    }
+    const nextActive = Number(existing.is_active ?? 1) === 1 ? 0 : 1;
+    const updated = this.repo.setPaymentChannelActive(id, nextActive);
+    auditService.log(user.id, nextActive ? 'ACTIVATE_PAYMENT_CHANNEL' : 'RETIRE_PAYMENT_CHANNEL', 'PAYMENT_CHANNEL', id, {
+      name: existing.name,
+      is_active: nextActive
+    });
+    return updated;
   }
 }
 

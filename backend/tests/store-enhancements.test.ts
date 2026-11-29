@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createAssetSchema, updateAssetSchema } from '../src/modules/assets/assets.schemas.js';
 import { createPoSchema, sendPoEmailSchema, createSupplierSchema, quickCreateProductSchema, createCustomerRequestSchema, recordPoPaymentSchema } from '../src/modules/suppliers/suppliers.schemas.js';
 import { checkoutSchema } from '../src/modules/pos/pos.schemas.js';
-import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema } from '../src/modules/settings/settings.schemas.js';
+import { createUserSchema, updateUserSchema, resetPasswordSchema } from '../src/modules/users/users.schemas.js';
+import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema, createPaymentChannelSchema } from '../src/modules/settings/settings.schemas.js';
 
 describe('Asset Registration Validation Schemas', () => {
   it('should validate a complete asset registration payload', () => {
@@ -220,5 +221,64 @@ describe('POS Checkout Optional VAT Schema', () => {
     });
     assert.equal(parsed.send_email, true);
     assert.equal(parsed.recipient_email, 'orders@supplier.et');
+  });
+});
+
+describe('Staff & Roles Access Control Schemas', () => {
+  it('should validate createUserSchema, updateUserSchema, and resetPasswordSchema', () => {
+    const created = createUserSchema.body.parse({
+      username: 'sara_mgr',
+      email: 'sara@hirbitcollection.com',
+      password: 'Password123',
+      full_name: 'Sara Tesfaye',
+      role: 'store_person'
+    });
+    assert.equal(created.role, 'store_person');
+
+    const updated = updateUserSchema.body.parse({
+      full_name: 'Sara T.',
+      role: 'admin',
+      is_active: 1
+    });
+    assert.equal(updated.role, 'admin');
+
+    const reset = resetPasswordSchema.body.parse({
+      new_password: 'NewSecurePassword99'
+    });
+    assert.equal(reset.new_password, 'NewSecurePassword99');
+  });
+});
+
+describe('Payment Channels & POS Reference Capture Schemas', () => {
+  it('should validate createPaymentChannelSchema for directory and manual channels', () => {
+    const dirChannel = createPaymentChannelSchema.body.parse({
+      code: 'cbe',
+      name: 'Commercial Bank of Ethiopia',
+      kind: 'bank_account',
+      provider: 'CBE',
+      ask_reference: true
+    });
+    assert.equal(dirChannel.name, 'Commercial Bank of Ethiopia');
+    assert.equal(dirChannel.kind, 'bank_account');
+
+    const manualChannel = createPaymentChannelSchema.body.parse({
+      name: 'Sample CBE account',
+      kind: 'bank_account',
+      account_number: '1000123456789',
+      ask_reference: true
+    });
+    assert.equal(manualChannel.account_number, '1000123456789');
+  });
+
+  it('should validate checkoutSchema with payment_channel_id and payment_reference', () => {
+    const checkout = checkoutSchema.body.parse({
+      cart_items: [{ variant_id: 'v_1', quantity: 1 }],
+      payment_method: 'Commercial Bank of Ethiopia',
+      payment_channel_id: 'ch_cbe',
+      payment_reference: 'FT261130ABC123',
+      include_vat: true
+    });
+    assert.equal(checkout.payment_channel_id, 'ch_cbe');
+    assert.equal(checkout.payment_reference, 'FT261130ABC123');
   });
 });

@@ -522,6 +522,19 @@ export interface BusinessSettings {
   return_policy_days: number;
 }
 
+export interface PaymentChannel {
+  id: string;
+  code: string;
+  name: string;
+  kind: 'cash_drawer' | 'customer_credit' | 'mobile_wallet' | 'bank_account' | 'card' | 'other';
+  provider?: string | null;
+  account_number?: string | null;
+  ask_reference: number;
+  is_default: number;
+  is_active: number;
+  sort_order: number;
+}
+
 export interface Notification {
   id: string;
   type: string;

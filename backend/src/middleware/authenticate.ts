@@ -20,7 +20,10 @@ export interface AuthenticatedRequest extends Request {
   user?: AuthUser;
 }
 
-export function generateToken(user: { id: string; email: string; role: string; username: string }, expiresInSeconds?: number): string {
+export function generateToken(
+  user: { id: string; email: string; role: string; username: string; token_version?: number },
+  expiresInSeconds?: number
+): string {
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const payload = Buffer.from(
     JSON.stringify({
@@ -28,6 +31,7 @@ export function generateToken(user: { id: string; email: string; role: string; u
       email: user.email,
       role: user.role,
       username: user.username,
+      tv: user.token_version ?? 1,
       exp: Math.floor(Date.now() / 1000) + (expiresInSeconds || env.JWT_EXPIRES_IN_SECONDS)
     })
   ).toString('base64url');
@@ -108,10 +112,10 @@ export function authenticateUser(req: AuthenticatedRequest, res: Response, next:
     const decoded = verifyToken(token);
 
     const userRow = db.prepare(`
-      SELECT p.id, p.username, p.email, p.full_name, p.role, p.is_active, p.phone, p.avatar_url
+      SELECT p.id, p.username, p.email, p.full_name, p.role, p.is_active, p.phone, p.avatar_url, COALESCE(p.token_version, 1) as token_version
       FROM profiles p
       WHERE p.id = ?
-    `).get(decoded.id) as (AuthUser & { is_active: number }) | undefined;
+    `).get(decoded.id) as (AuthUser & { is_active: number; token_version: number }) | undefined;
 
     if (!userRow) {
       return next(new UnauthorizedError('Staff profile no longer exists.'));
@@ -119,6 +123,10 @@ export function authenticateUser(req: AuthenticatedRequest, res: Response, next:
 
     if (!userRow.is_active) {
       return next(new ForbiddenError('Staff account has been deactivated by administration.'));
+    }
+
+    if ((decoded as any).tv !== undefined && Number((decoded as any).tv) < Number(userRow.token_version || 1)) {
+      return next(new UnauthorizedError('Session invalidated due to a password or security update. Please sign in again.'));
     }
 
     req.user = {

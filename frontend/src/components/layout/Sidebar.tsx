@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useStoreSettings } from '../../context/StoreSettingsContext.tsx';
 import {
   LayoutGrid,
   ShoppingCart,
@@ -51,6 +52,7 @@ const BRANCH_OPTIONS = [
 
 export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onCloseMobile }: SidebarProps) {
   const { role, user } = useAuth();
+  const { storeSettings } = useStoreSettings();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState('Demo · Main Branch');
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false);
@@ -182,10 +184,10 @@ export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onClose
           </div>
           <div className={`min-w-0 flex-1 font-sans ${isCollapsed ? 'lg:hidden' : ''}`}>
             <span className="block text-sm font-bold text-slate-900 tracking-tight leading-tight truncate font-sans">
-              Hirbit Collection
+              {storeSettings.business_name || 'Hirbit Collection'}
             </span>
             <p className="text-[11px] text-gray-400 font-normal leading-tight mt-0.5 truncate">
-              Boutique ERP
+              {storeSettings.tagline || 'Boutique ERP'}
             </p>
           </div>
           <button

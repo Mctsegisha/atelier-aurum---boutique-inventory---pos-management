@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.tsx';
+import { StoreSettingsProvider } from './context/StoreSettingsContext.tsx';
 import { ToastProvider } from './context/ToastContext.tsx';
 import { Header } from './components/layout/Header.tsx';
 import { Sidebar } from './components/layout/Sidebar.tsx';
@@ -171,7 +172,9 @@ export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <MainApp />
+        <StoreSettingsProvider>
+          <MainApp />
+        </StoreSettingsProvider>
       </AuthProvider>
     </ToastProvider>
   );

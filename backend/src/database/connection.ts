@@ -489,6 +489,12 @@ export function initDatabase(): void {
         ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS account_number TEXT;
         ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS is_active INTEGER DEFAULT 1;
         ALTER TABLE inventory ADD COLUMN IF NOT EXISTS batch_number TEXT;
+        ALTER TABLE profiles ADD COLUMN IF NOT EXISTS token_version INTEGER DEFAULT 1;
+        ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_channel_id TEXT;
+        ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_channel_name TEXT;
+        ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_reference TEXT;
+        ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_channel_id TEXT;
+        ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_channel_name TEXT;
       `);
       db.exec(`
         UPDATE product_variants SET cost_price = purchase_price WHERE cost_price IS NULL AND purchase_price IS NOT NULL;
@@ -535,7 +541,38 @@ export function initDatabase(): void {
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_customer_requests_status ON customer_requests(status);
+
+      CREATE TABLE IF NOT EXISTS payment_channels (
+        id TEXT PRIMARY KEY,
+        code TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        kind TEXT NOT NULL DEFAULT 'bank_account',
+        provider TEXT,
+        account_number TEXT,
+        ask_reference INTEGER NOT NULL DEFAULT 0,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        is_active INTEGER NOT NULL DEFAULT 1,
+        sort_order INTEGER NOT NULL DEFAULT 100,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_payment_channels_active ON payment_channels(is_active);
     `);
+
+    const defaultChannels = [
+      { id: 'ch_cash', code: 'cash', name: 'Cash', kind: 'cash_drawer', provider: 'Cash drawer', ask_reference: 0, is_default: 1, sort_order: 1 },
+      { id: 'ch_credit', code: 'credit', name: 'Customer credit', kind: 'customer_credit', provider: 'Customer credit', ask_reference: 0, is_default: 0, sort_order: 2 },
+      { id: 'ch_telebirr', code: 'telebirr', name: 'Telebirr', kind: 'mobile_wallet', provider: 'Telebirr', ask_reference: 1, is_default: 0, sort_order: 10 }
+    ];
+    for (const ch of defaultChannels) {
+      try {
+        db.prepare(`
+          INSERT INTO payment_channels (id, code, name, kind, provider, ask_reference, is_default, is_active, sort_order)
+          VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+          ON CONFLICT (code) DO NOTHING
+        `).run(ch.id, ch.code, ch.name, ch.kind, ch.provider, ch.ask_reference, ch.is_default, ch.sort_order);
+      } catch {}
+    }
   } catch (error) {
     logger.error('[Database Init Failed - Cannot connect to Neon PostgreSQL]', error);
     throw error;

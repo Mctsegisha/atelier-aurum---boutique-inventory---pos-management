@@ -33,3 +33,14 @@ export const restoreBackupSchema = {
     data: z.record(z.string(), z.array(z.record(z.string(), z.any())))
   })
 };
+
+export const createPaymentChannelSchema = {
+  body: z.object({
+    code: z.string().max(60).optional(),
+    name: z.string().min(1, 'Channel name is required').max(100),
+    kind: z.enum(['cash_drawer', 'customer_credit', 'mobile_wallet', 'bank_account', 'card', 'other']).default('bank_account'),
+    provider: z.string().max(80).optional().nullable(),
+    account_number: z.string().max(80).optional().nullable(),
+    ask_reference: z.union([z.boolean(), z.number().int().min(0).max(1)]).optional().default(false)
+  })
+};

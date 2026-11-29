@@ -1,8 +1,14 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { useStoreSettings } from '../context/StoreSettingsContext.tsx';
 import { api } from '../api.ts';
-import { BusinessSettings } from '../types.ts';
+import { BusinessSettings, PaymentChannel } from '../types.ts';
 import { PageHeader } from '../components/common/PageHeader.tsx';
+import {
+  ETHIOPIAN_PAYMENT_DIRECTORY,
+  DirectoryPaymentChannel,
+  formatChannelKindLabel
+} from '../lib/paymentChannelsDirectory.ts';
 import {
   Save,
   CheckCircle2,
@@ -14,13 +20,18 @@ import {
   Upload,
   Database,
   ShieldAlert,
-  FileJson
+  FileJson,
+  CreditCard,
+  Search,
+  Plus,
+  RotateCcw
 } from 'lucide-react';
 
 type BackupRange = 'daily' | 'weekly' | 'monthly' | 'custom' | 'all';
 
 export function SettingsView() {
   const { role } = useAuth();
+  const { updateLocalStoreSettings } = useStoreSettings();
   const [settings, setSettings] = useState<BusinessSettings | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
@@ -56,9 +67,29 @@ export function SettingsView() {
   const [restoreResultMsg, setRestoreResultMsg] = useState<string | null>(null);
   const [restoreErrorMsg, setRestoreErrorMsg] = useState<string | null>(null);
 
+  // Payment Channels state
+  const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
+  const [channelSearch, setChannelSearch] = useState<string>('');
+  const [manualChannelName, setManualChannelName] = useState<string>('');
+  const [manualChannelKind, setManualChannelKind] = useState<'bank_account' | 'mobile_wallet' | 'card' | 'other'>('bank_account');
+  const [manualChannelAccount, setManualChannelAccount] = useState<string>('');
+  const [manualChannelAskRef, setManualChannelAskRef] = useState<boolean>(false);
+  const [isSavingChannel, setIsSavingChannel] = useState<boolean>(false);
+  const [channelFeedback, setChannelFeedback] = useState<string | null>(null);
+
   useEffect(() => {
     loadSettings();
+    loadPaymentChannels();
   }, []);
+
+  const loadPaymentChannels = async () => {
+    try {
+      const list = await api.getPaymentChannels(false);
+      setPaymentChannels(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.error('[SettingsView loadPaymentChannels]', err);
+    }
+  };
 
   const loadSettings = async () => {
     setIsLoading(true);
@@ -113,6 +144,7 @@ export function SettingsView() {
         return_policy_days: Number(returnPolicyDays)
       });
       setSettings(updated);
+      updateLocalStoreSettings(updated);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3500);
     } catch (err: any) {
@@ -215,6 +247,74 @@ export function SettingsView() {
         0
       )
     : 0;
+
+  const handleAddDirectoryChannel = async (entry: DirectoryPaymentChannel) => {
+    if (role !== 'admin') return;
+    setIsSavingChannel(true);
+    setChannelFeedback(null);
+    setErrorMsg(null);
+    try {
+      await api.createPaymentChannel({
+        code: entry.code,
+        name: entry.name,
+        kind: entry.kind,
+        provider: entry.provider,
+        ask_reference: true
+      });
+      setChannelFeedback(`Added "${entry.name}" to active POS payment channels.`);
+      await loadPaymentChannels();
+    } catch (err: any) {
+      setErrorMsg(err.message || `Failed to add ${entry.name}`);
+    } finally {
+      setIsSavingChannel(false);
+    }
+  };
+
+  const handleAddManualChannel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (role !== 'admin' || !manualChannelName.trim()) return;
+    setIsSavingChannel(true);
+    setChannelFeedback(null);
+    setErrorMsg(null);
+    try {
+      await api.createPaymentChannel({
+        name: manualChannelName.trim(),
+        kind: manualChannelKind,
+        account_number: manualChannelAccount.trim() || null,
+        ask_reference: manualChannelAskRef
+      });
+      setChannelFeedback(`Added "${manualChannelName.trim()}" to active POS payment channels.`);
+      setManualChannelName('');
+      setManualChannelAccount('');
+      setManualChannelAskRef(false);
+      await loadPaymentChannels();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to add payment channel');
+    } finally {
+      setIsSavingChannel(false);
+    }
+  };
+
+  const handleToggleRetireChannel = async (ch: PaymentChannel) => {
+    if (role !== 'admin' || ch.is_default === 1) return;
+    setChannelFeedback(null);
+    setErrorMsg(null);
+    try {
+      await api.toggleRetirePaymentChannel(ch.id);
+      await loadPaymentChannels();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to update channel status');
+    }
+  };
+
+  const activeChannels = paymentChannels.filter(ch => Number(ch.is_active ?? 1) === 1);
+  const retiredChannels = paymentChannels.filter(ch => Number(ch.is_active ?? 1) === 0);
+  const activeChannelCodes = new Set(activeChannels.map(ch => (ch.code || '').toLowerCase()));
+  const filteredDirectory = ETHIOPIAN_PAYMENT_DIRECTORY.filter(d => {
+    const q = channelSearch.trim().toLowerCase();
+    if (!q) return true;
+    return d.name.toLowerCase().includes(q) || d.provider.toLowerCase().includes(q) || d.kind.toLowerCase().includes(q);
+  });
 
   return (
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-4xl">
@@ -375,31 +475,103 @@ export function SettingsView() {
             </div>
           </div>
 
-          {/* Section 3: Receipt Template */}
+          {/* Section 3: Receipt Template & Live RECEIPT PREVIEW */}
           <div className="bg-white rounded-xl border border-[#E5E0D8] p-4 sm:p-6 shadow-xs space-y-4">
             <div className="flex items-center gap-2 pb-2 border-b border-[#E5E0D8]">
               <Receipt className="w-4 h-4 text-[#B89B65]" />
               <h3 className="font-sans text-base font-semibold text-[#1A1A1A]">Printed Thermal Receipt Slip</h3>
             </div>
 
-            <div>
-              <label className="block text-[#59554F] font-medium mb-1">Header Top Line</label>
-              <input
-                type="text"
-                value={receiptHeader}
-                onChange={e => setReceiptHeader(e.target.value)}
-                className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-[#59554F] font-medium mb-1">Receipt Header Text</label>
+                <textarea
+                  rows={3}
+                  placeholder="Text shown at top of receipt"
+                  value={receiptHeader}
+                  onChange={e => setReceiptHeader(e.target.value)}
+                  className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#1C4E3D]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[#59554F] font-medium mb-1">Receipt Footer Text</label>
+                <textarea
+                  rows={3}
+                  placeholder="Text shown at bottom of receipt"
+                  value={receiptFooter}
+                  onChange={e => setReceiptFooter(e.target.value)}
+                  className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#1C4E3D]"
+                />
+              </div>
             </div>
 
-            <div>
-              <label className="block text-[#59554F] font-medium mb-1">Footer Policy Notice</label>
-              <textarea
-                rows={2}
-                value={receiptFooter}
-                onChange={e => setReceiptFooter(e.target.value)}
-                className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
-              />
+            {/* Live RECEIPT PREVIEW */}
+            <div className="pt-2">
+              <span className="block text-[10px] font-semibold uppercase tracking-widest text-[#716D66] mb-2">
+                RECEIPT PREVIEW
+              </span>
+              <div className="max-w-sm mx-auto bg-[#FAF9F7] border border-dashed border-[#D8D2C7] rounded-xl p-5 text-center space-y-3 shadow-2xs">
+                <div className="space-y-1">
+                  {receiptHeader.trim() ? (
+                    <p className="text-[10px] tracking-[0.16em] uppercase text-[#716D66] font-medium whitespace-pre-line">
+                      {receiptHeader}
+                    </p>
+                  ) : (
+                    <p className="text-[10px] tracking-[0.16em] uppercase text-[#A09A90] italic">
+                      Text shown at top of receipt
+                    </p>
+                  )}
+                  <h4 className="font-sans text-lg font-bold text-[#1A1A1A]">
+                    {businessName || 'Hirbit Collection'}
+                  </h4>
+                  {tagline && <p className="text-[11px] text-[#59554F]">{tagline}</p>}
+                  {address && <p className="text-[11px] text-[#716D66]">{address}</p>}
+                  {phone && <p className="text-[11px] text-[#716D66] font-mono tabular-nums">{phone}</p>}
+                </div>
+
+                <div className="py-2 border-y border-dashed border-[#D8D2C7] text-[11px] text-left space-y-1">
+                  <div className="flex justify-between text-[#716D66]">
+                    <span>Receipt No:</span>
+                    <span className="font-mono text-[#1A1A1A] font-medium">HIR-2026-SAMPLE</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-[#1A1A1A] font-medium">Sample Boutique Item × 1</span>
+                    <span className="font-mono tabular-nums text-[#1A1A1A]">1,000.00 ETB</span>
+                  </div>
+                </div>
+
+                <div className="text-[11px] space-y-1">
+                  <div className="flex justify-between text-[#716D66]">
+                    <span>Subtotal</span>
+                    <span className="font-mono tabular-nums">1,000.00 ETB</span>
+                  </div>
+                  <div className="flex justify-between text-[#716D66]">
+                    <span>VAT ({Math.round(Number(taxRate || 0) * 100)}%)</span>
+                    <span className="font-mono tabular-nums">
+                      {(1000 * Number(taxRate || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB
+                    </span>
+                  </div>
+                  <div className="flex justify-between font-bold text-xs text-[#1A1A1A] pt-1 border-t border-dashed border-[#D8D2C7]">
+                    <span>Total Paid</span>
+                    <span className="font-mono tabular-nums">
+                      {(1000 * (1 + Number(taxRate || 0))).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-dashed border-[#D8D2C7]">
+                  {receiptFooter.trim() ? (
+                    <p className="text-[10px] text-[#716D66] leading-relaxed whitespace-pre-line">
+                      {receiptFooter}
+                    </p>
+                  ) : (
+                    <p className="text-[10px] text-[#A09A90] italic">
+                      Text shown at bottom of receipt
+                    </p>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -408,17 +580,232 @@ export function SettingsView() {
               <button
                 type="submit"
                 disabled={isSaving}
-                className="w-full sm:w-auto justify-center px-6 py-2.5 bg-[#1A1A1A] hover:bg-[#B89B65] text-white rounded-md text-xs font-medium uppercase tracking-wider flex items-center gap-2 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
+                className="w-full sm:w-auto justify-center px-6 py-2.5 bg-[#1C4E3D] hover:bg-[#143B2E] text-white rounded-md text-xs font-medium uppercase tracking-wider flex items-center gap-2 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
               >
                 <Save className="w-4 h-4" />
-                <span>{isSaving ? 'Saving...' : 'Save Configuration'}</span>
+                <span>{isSaving ? 'Saving...' : 'SAVE CONFIGURATION'}</span>
               </button>
             </div>
           )}
         </form>
       )}
 
-      {/* Section 4: Data Backup & Full Store Restore (Admin Only) */}
+      {/* Section 4: Payment Channels, Ethiopian Bank/Wallet Directory & Manual Form (Admin Only) */}
+      {role === 'admin' && (
+        <div className="bg-white rounded-xl border border-[#E5E0D8] p-4 sm:p-6 shadow-xs space-y-5 text-xs">
+          <div className="flex items-center gap-2 pb-2 border-b border-[#E5E0D8]">
+            <CreditCard className="w-4 h-4 text-[#1C4E3D]" />
+            <div>
+              <h3 className="font-sans text-base font-semibold text-[#1A1A1A]">Payment Channels</h3>
+              <p className="text-[11px] text-[#716D66]">
+                Configure active cash, credit, mobile wallets, and Ethiopian bank channels available at POS checkout.
+              </p>
+            </div>
+          </div>
+
+          {channelFeedback && (
+            <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg text-emerald-800 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{channelFeedback}</span>
+            </div>
+          )}
+
+          {/* Active Payment Channels */}
+          <div className="space-y-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716D66] block">
+              Active Channels ({activeChannels.length})
+            </span>
+            <div className="divide-y divide-[#F0EDE8] border border-[#E5E0D8] rounded-xl overflow-hidden">
+              {activeChannels.map(ch => (
+                <div key={ch.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-white hover:bg-[#FAF9F7]">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-[#1A1A1A]">{ch.name}</span>
+                      {Number(ch.is_default) === 1 && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#EAF3EE] text-[#1C4E3D] border border-[#CBE2D6]">
+                          default
+                        </span>
+                      )}
+                      {Number(ch.ask_reference) === 1 && (
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                          asks for a reference
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-[#716D66] mt-0.5">
+                      {formatChannelKindLabel(ch.kind)}
+                      {ch.provider && ch.provider !== ch.name ? ` · ${ch.provider}` : ''}
+                      {ch.account_number && (
+                        <span className="ml-2 font-mono tabular-nums text-[#1A1A1A]">
+                          #{ch.account_number}
+                        </span>
+                      )}
+                    </p>
+                  </div>
+
+                  {Number(ch.is_default) !== 1 && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleRetireChannel(ch)}
+                      className="self-start sm:self-auto px-3 py-1 border border-[#E5E0D8] hover:border-red-300 text-red-600 rounded-md text-[11px] font-medium cursor-pointer transition-colors"
+                    >
+                      Retire
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {retiredChannels.length > 0 && (
+              <div className="pt-2 space-y-1.5">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716D66] block">
+                  Retired Channels ({retiredChannels.length})
+                </span>
+                <div className="divide-y divide-[#F0EDE8] border border-[#E5E0D8] rounded-xl overflow-hidden bg-[#FAF9F7]">
+                  {retiredChannels.map(ch => (
+                    <div key={ch.id} className="px-4 py-2.5 flex items-center justify-between gap-2 text-[#716D66]">
+                      <div>
+                        <span className="font-medium text-[#59554F]">{ch.name}</span>
+                        <span className="ml-2 text-[11px]">({formatChannelKindLabel(ch.kind)})</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleRetireChannel(ch)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] text-[#1C4E3D] rounded-md text-[11px] font-medium cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>Reactivate</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Ethiopian Bank & Mobile Wallet Directory */}
+          <div className="space-y-3 pt-2 border-t border-[#E5E0D8]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h4 className="font-semibold text-[#1A1A1A]">Ethiopian Bank &amp; Mobile Wallet Directory</h4>
+                <p className="text-[11px] text-[#716D66]">
+                  Quick-add any supported Ethiopian mobile wallet or bank account.
+                </p>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-[#8C8275] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search banks &amp; wallets..."
+                  value={channelSearch}
+                  onChange={e => setChannelSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-1.5 bg-[#FAF9F7] border border-[#E5E0D8] rounded-lg text-xs focus:outline-none focus:border-[#1C4E3D]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+              {filteredDirectory.map(entry => {
+                const alreadyAdded =
+                  activeChannelCodes.has(entry.code.toLowerCase()) ||
+                  activeChannels.some(c => c.name.toLowerCase() === entry.name.toLowerCase());
+                return (
+                  <div
+                    key={entry.code}
+                    className="p-2.5 rounded-lg border border-[#E5E0D8] bg-[#FAF9F7] flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-[#1A1A1A] truncate">{entry.name}</p>
+                      <p className="text-[10px] text-[#716D66] truncate">
+                        {formatChannelKindLabel(entry.kind)} · {entry.provider}
+                      </p>
+                    </div>
+                    {alreadyAdded ? (
+                      <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium shrink-0">
+                        Already added
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={isSavingChannel}
+                        onClick={() => handleAddDirectoryChannel(entry)}
+                        className="px-2.5 py-1 rounded-md bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] hover:bg-[#EAF3EE] text-[#1C4E3D] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Add</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Or add one by hand */}
+          <form onSubmit={handleAddManualChannel} className="space-y-3 pt-3 border-t border-[#E5E0D8]">
+            <h4 className="font-semibold text-[#1A1A1A]">Or add one by hand</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-[#59554F] font-medium mb-1">Name *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Sample CBE account"
+                  value={manualChannelName}
+                  onChange={e => setManualChannelName(e.target.value)}
+                  className="w-full p-2 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#1C4E3D]"
+                />
+              </div>
+              <div>
+                <label className="block text-[#59554F] font-medium mb-1">Kind</label>
+                <select
+                  value={manualChannelKind}
+                  onChange={e => setManualChannelKind(e.target.value as any)}
+                  className="w-full p-2 border border-[#E5E0D8] rounded bg-white focus:outline-none focus:border-[#1C4E3D]"
+                >
+                  <option value="bank_account">Bank account</option>
+                  <option value="mobile_wallet">Mobile wallet</option>
+                  <option value="card">Card / POS</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[#59554F] font-medium mb-1">Account or till number</label>
+                <input
+                  type="text"
+                  placeholder="e.g. 1000123456789"
+                  value={manualChannelAccount}
+                  onChange={e => setManualChannelAccount(e.target.value)}
+                  className="w-full p-2 border border-[#E5E0D8] rounded font-mono focus:outline-none focus:border-[#1C4E3D]"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={manualChannelAskRef}
+                  onChange={e => setManualChannelAskRef(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#D8D2C7] text-[#1C4E3D] focus:ring-0 cursor-pointer"
+                />
+                <span className="font-medium text-[#1A1A1A]">Ask the cashier for a reference</span>
+              </label>
+
+              <button
+                type="submit"
+                disabled={isSavingChannel || !manualChannelName.trim()}
+                className="w-full sm:w-auto justify-center px-4 py-2 bg-[#1C4E3D] hover:bg-[#143B2E] text-white rounded-md text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add channel</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Section 5: Data Backup & Full Store Restore (Admin Only) */}
       {role === 'admin' && (
         <div className="space-y-6 pt-2 text-xs">
           {/* Data Backup Export */}

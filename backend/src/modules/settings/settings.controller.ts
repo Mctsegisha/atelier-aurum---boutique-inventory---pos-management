@@ -42,6 +42,32 @@ export class SettingsController {
       next(err);
     }
   };
+
+  public getPaymentChannels = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const activeOnly = req.query.active === 'true';
+      res.json(this.service.getPaymentChannels(activeOnly));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public createPaymentChannel = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      res.status(201).json(this.service.createPaymentChannel(req.user!, req.body));
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public toggleRetirePaymentChannel = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const { id } = req.params;
+      res.json(this.service.toggleRetirePaymentChannel(id, req.user!));
+    } catch (err) {
+      next(err);
+    }
+  };
 }
 
 export const settingsController = new SettingsController();

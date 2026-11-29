@@ -293,6 +293,8 @@ export const api = {
     cart_items: { variant_id: string; quantity: number }[];
     customer_id?: string;
     payment_method: string;
+    payment_channel_id?: string | null;
+    payment_reference?: string | null;
     discount_amount?: number;
     discount_type?: 'fixed' | 'percentage';
     include_vat?: boolean;
@@ -409,12 +411,37 @@ export const api = {
   getUsers: () => request<User[]>('/api/users'),
   createUser: (data: any) => request<User>('/api/users', { method: 'POST', body: JSON.stringify(data) }),
   updateUser: (id: string, data: any) => request<User>(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  resetUserPassword: (id: string, new_password: string) =>
+    request<{ success: boolean; message: string }>(`/api/users/${id}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ new_password })
+    }),
+  deleteUser: (id: string) =>
+    request<{ archived: boolean; deleted: boolean; message: string }>(`/api/users/${id}`, {
+      method: 'DELETE'
+    }),
   toggleUserActive: (id: string) => request<any>(`/api/users/${id}/toggle-active`, { method: 'PATCH' }),
 
-  // Settings & Data Backup / Restore
+  // Settings, Payment Channels & Data Backup / Restore
   getSettings: () => request<BusinessSettings>('/api/settings'),
   updateSettings: (data: Partial<BusinessSettings>) =>
     request<BusinessSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(data) }),
+  getPaymentChannels: (activeOnly = false) =>
+    request<any[]>(`/api/settings/payment-channels${activeOnly ? '?active=true' : ''}`),
+  createPaymentChannel: (data: {
+    code?: string;
+    name: string;
+    kind: string;
+    provider?: string | null;
+    account_number?: string | null;
+    ask_reference?: boolean;
+  }) =>
+    request<any>('/api/settings/payment-channels', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    }),
+  toggleRetirePaymentChannel: (id: string) =>
+    request<any>(`/api/settings/payment-channels/${id}/retire`, { method: 'PATCH' }),
   exportBackup: (params: { range: 'daily' | 'weekly' | 'monthly' | 'custom' | 'all'; start_date?: string; end_date?: string }) =>
     request<any>(`/api/settings/backup${buildQueryString(params)}`),
   restoreBackup: (payload: { version?: string; exported_at?: string; data: Record<string, any[]> }) =>

@@ -8,6 +8,7 @@ export interface ProfileRecord {
   full_name: string;
   role: 'admin' | 'store_person' | 'sales';
   is_active: number;
+  token_version?: number;
   phone?: string;
   avatar_url?: string;
   created_at: string;
@@ -15,7 +16,7 @@ export interface ProfileRecord {
 }
 
 const PROFILE_AUTH_COLUMNS = `
-  id, username, email, password_hash, full_name, role, is_active, phone, avatar_url, created_at, updated_at
+  id, username, email, password_hash, full_name, role, is_active, COALESCE(token_version, 1) as token_version, phone, avatar_url, created_at, updated_at
 `;
 
 export class AuthRepository {

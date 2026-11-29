@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS profiles (
   full_name TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'sales' REFERENCES roles(id),
   is_active INTEGER NOT NULL DEFAULT 1,
+  token_version INTEGER NOT NULL DEFAULT 1,
   phone TEXT,
   avatar_url TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -221,6 +222,9 @@ CREATE TABLE IF NOT EXISTS sales (
   total_amount NUMERIC(12, 2) NOT NULL,
   payment_status TEXT NOT NULL DEFAULT 'completed',
   payment_method TEXT NOT NULL,
+  payment_channel_id TEXT,
+  payment_channel_name TEXT,
+  payment_reference TEXT,
   notes TEXT,
   is_refunded INTEGER DEFAULT 0,
   refunded_amount NUMERIC(12, 2) DEFAULT 0.0,
@@ -478,6 +482,23 @@ CREATE TABLE IF NOT EXISTS customer_requests (
 CREATE INDEX IF NOT EXISTS idx_profiles_lower_email ON profiles (LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_profiles_lower_username ON profiles (LOWER(username));
 CREATE INDEX IF NOT EXISTS idx_customer_requests_status ON customer_requests(status);
+
+-- 29. Payment Channels
+CREATE TABLE IF NOT EXISTS payment_channels (
+  id TEXT PRIMARY KEY,
+  code TEXT UNIQUE NOT NULL,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'bank_account',
+  provider TEXT,
+  account_number TEXT,
+  ask_reference INTEGER NOT NULL DEFAULT 0,
+  is_default INTEGER NOT NULL DEFAULT 0,
+  is_active INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 100,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_payment_channels_active ON payment_channels(is_active);
 
 -- ====================================================================
 -- SEED DATA: Roles, Permissions, and Default Demo Profiles

@@ -11,7 +11,9 @@ export const checkoutSchema = {
       )
       .min(1, 'Cart cannot be empty'),
     customer_id: z.string().optional().nullable(),
-    payment_method: z.enum(['cash', 'card', 'transfer', 'mobile', 'telebirr']).default('card'),
+    payment_method: z.string().min(1).max(100).default('cash'),
+    payment_channel_id: z.string().optional().nullable(),
+    payment_reference: z.string().max(120).optional().nullable(),
     discount_amount: z.number().min(0).default(0),
     discount_type: z.enum(['fixed', 'percentage']).default('fixed'),
     include_vat: z.boolean().optional().default(true),

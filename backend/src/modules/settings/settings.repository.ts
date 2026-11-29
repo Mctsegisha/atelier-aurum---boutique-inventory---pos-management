@@ -301,6 +301,73 @@ export class SettingsRepository {
       table_counts: tableCounts
     };
   }
+
+  public getPaymentChannels(activeOnly = false) {
+    const sql = activeOnly
+      ? 'SELECT * FROM payment_channels WHERE is_active = 1 ORDER BY sort_order ASC, name ASC'
+      : 'SELECT * FROM payment_channels ORDER BY is_active DESC, sort_order ASC, name ASC';
+    return db.prepare(sql).all();
+  }
+
+  public getPaymentChannelById(id: string) {
+    return db.prepare('SELECT * FROM payment_channels WHERE id = ?').get(id) as any;
+  }
+
+  public getPaymentChannelByCode(code: string) {
+    return db.prepare('SELECT * FROM payment_channels WHERE LOWER(code) = LOWER(?)').get(code) as any;
+  }
+
+  public createOrReactivatePaymentChannel(data: {
+    id: string;
+    code: string;
+    name: string;
+    kind: string;
+    provider?: string | null;
+    account_number?: string | null;
+    ask_reference: number;
+  }) {
+    const existing = this.getPaymentChannelByCode(data.code);
+    if (existing) {
+      db.prepare(`
+        UPDATE payment_channels
+        SET name = ?,
+            kind = ?,
+            provider = COALESCE(?, provider),
+            account_number = COALESCE(?, account_number),
+            ask_reference = ?,
+            is_active = 1,
+            updated_at = NOW()
+        WHERE id = ?
+      `).run(
+        data.name,
+        data.kind,
+        data.provider || null,
+        data.account_number || null,
+        data.ask_reference,
+        existing.id
+      );
+      return this.getPaymentChannelById(existing.id);
+    }
+
+    db.prepare(`
+      INSERT INTO payment_channels (id, code, name, kind, provider, account_number, ask_reference, is_default, is_active, sort_order)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 0, 1, 50)
+    `).run(
+      data.id,
+      data.code,
+      data.name,
+      data.kind,
+      data.provider || null,
+      data.account_number || null,
+      data.ask_reference
+    );
+    return this.getPaymentChannelById(data.id);
+  }
+
+  public setPaymentChannelActive(id: string, isActive: number) {
+    db.prepare('UPDATE payment_channels SET is_active = ?, updated_at = NOW() WHERE id = ?').run(isActive, id);
+    return this.getPaymentChannelById(id);
+  }
 }
 
 export const settingsRepository = new SettingsRepository();

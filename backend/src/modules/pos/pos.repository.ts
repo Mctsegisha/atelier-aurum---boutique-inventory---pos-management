@@ -21,12 +21,36 @@ export class PosRepository {
     return { sale, items };
   }
 
-  public getBusinessSettings(): { tax_rate: number; allow_negative_inventory: boolean } {
-    const settings = db.prepare('SELECT tax_rate, allow_negative_inventory FROM business_settings LIMIT 1').get() as any;
+  public getBusinessSettings(): {
+    tax_rate: number;
+    allow_negative_inventory: boolean;
+    business_name: string;
+    tagline: string;
+    phone: string;
+    email: string;
+    address: string;
+    currency_symbol: string;
+    receipt_header: string;
+    receipt_footer: string;
+  } {
+    const settings = db.prepare('SELECT * FROM business_settings ORDER BY id ASC LIMIT 1').get() as any;
     return {
       tax_rate: settings && settings.tax_rate !== null && settings.tax_rate !== undefined ? Number(settings.tax_rate) : 0.15,
-      allow_negative_inventory: settings ? Boolean(settings.allow_negative_inventory) : false
+      allow_negative_inventory: settings ? Boolean(Number(settings.allow_negative_inventory)) : false,
+      business_name: settings?.business_name || 'Hirbit Collection',
+      tagline: settings?.tagline || '',
+      phone: settings?.phone || '',
+      email: settings?.email || '',
+      address: settings?.address || '',
+      currency_symbol: settings?.currency_symbol || 'ETB',
+      receipt_header: settings?.receipt_header || '',
+      receipt_footer: settings?.receipt_footer || ''
     };
+  }
+
+  public getCashierName(cashierId: string): string {
+    const row = db.prepare('SELECT full_name FROM profiles WHERE id = ?').get(cashierId) as any;
+    return row?.full_name || 'Staff';
   }
 
   public getVariantWithStock(variantId: string): VariantStockRecord | undefined {
@@ -49,6 +73,10 @@ export class PosRepository {
     return tx();
   }
 
+  public getPaymentChannelById(id: string) {
+    return db.prepare('SELECT * FROM payment_channels WHERE id = ?').get(id) as any;
+  }
+
   public insertSale(data: {
     id: string;
     receiptNumber: string;
@@ -61,6 +89,9 @@ export class PosRepository {
     taxCents: number;
     totalCents: number;
     paymentMethod: string;
+    paymentChannelId: string | null;
+    paymentChannelName: string | null;
+    paymentReference: string | null;
     notes: string | null;
     idempotencyKey: string | null;
   }): void {
@@ -68,8 +99,8 @@ export class PosRepository {
       INSERT INTO sales (
         id, receipt_number, cashier_id, customer_id, subtotal, discount_amount,
         discount_type, tax_rate, tax_amount, total_amount, payment_status,
-        payment_method, notes, idempotency_key, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, CURRENT_TIMESTAMP)
+        payment_method, payment_channel_id, payment_channel_name, payment_reference, notes, idempotency_key, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `).run(
       data.id,
       data.receiptNumber,
@@ -82,6 +113,9 @@ export class PosRepository {
       data.taxCents / 100,
       data.totalCents / 100,
       data.paymentMethod,
+      data.paymentChannelId,
+      data.paymentChannelName,
+      data.paymentReference,
       data.notes,
       data.idempotencyKey
     );
@@ -145,11 +179,19 @@ export class PosRepository {
     );
   }
 
-  public insertPayment(id: string, saleId: string, method: string, amountCents: number, txnRef: string): void {
+  public insertPayment(
+    id: string,
+    saleId: string,
+    method: string,
+    amountCents: number,
+    txnRef: string,
+    channelId?: string | null,
+    channelName?: string | null
+  ): void {
     db.prepare(`
-      INSERT INTO payments (id, sale_id, payment_method, amount, status, transaction_ref)
-      VALUES (?, ?, ?, ?, 'completed', ?)
-    `).run(id, saleId, method, amountCents / 100, txnRef);
+      INSERT INTO payments (id, sale_id, payment_method, payment_channel_id, payment_channel_name, amount, status, transaction_ref)
+      VALUES (?, ?, ?, ?, ?, ?, 'completed', ?)
+    `).run(id, saleId, method, channelId || null, channelName || null, amountCents / 100, txnRef);
   }
 
   public updateActiveShiftStats(userId: string, cashCents: number, cardCents: number, totalCents: number): void {

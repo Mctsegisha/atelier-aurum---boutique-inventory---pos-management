@@ -32,10 +32,31 @@ export class UsersController {
     }
   };
 
+  public resetPassword = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const { id } = req.params;
+      const result = await this.service.resetPassword(id, req.user!, req.body.new_password);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  public deleteUser = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const { id } = req.params;
+      const result = this.service.deleteUser(id, req.user!);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public toggleActive = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { id } = req.params;
-      res.json(this.service.toggleUserActive(id, req.user!));
+      const result = this.service.toggleUserActive(id, req.user!);
+      res.json(result);
     } catch (err) {
       next(err);
     }
@@ -43,4 +64,3 @@ export class UsersController {
 }
 
 export const usersController = new UsersController();
-

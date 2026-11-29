@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.tsx';
+import { useStoreSettings } from '../../context/StoreSettingsContext.tsx';
 import { Role, Notification } from '../../types.ts';
 import { api } from '../../api.ts';
 import { Bell, ShieldCheck, UserCheck, ShoppingBag, LogOut, CheckCircle2, AlertTriangle, Info, Menu } from 'lucide-react';
@@ -12,6 +13,7 @@ interface HeaderProps {
 
 export function Header({ currentView, onNavigate, onOpenMobileMenu }: HeaderProps) {
   const { user, role, logout } = useAuth();
+  const { storeSettings } = useStoreSettings();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [showNotifMenu, setShowNotifMenu] = useState(false);
 
@@ -59,7 +61,7 @@ export function Header({ currentView, onNavigate, onOpenMobileMenu }: HeaderProp
       case 'settings': return 'Store Settings';
       case 'audit': return 'Security Audit Logs';
       case 'profile': return 'My Profile';
-      default: return 'Hirbit Collection';
+      default: return storeSettings.business_name || 'Hirbit Collection';
     }
   };
 
@@ -89,7 +91,7 @@ export function Header({ currentView, onNavigate, onOpenMobileMenu }: HeaderProp
 
       {/* Zone 2: Navigation status */}
       <div className="hidden lg:flex items-center gap-2 text-xs text-[#716D66]">
-        <span>Hawassa Piyassa Mall, 1st Floor</span>
+        <span>{storeSettings.address || 'Hawassa Piyassa Mall, 1st Floor'}</span>
         <span aria-hidden="true">·</span>
         <span className="capitalize">{role === 'admin' ? 'System Administrator Console' : role === 'store_person' ? 'Store Operations Mode' : 'POS Register Shift'}</span>
         <span aria-hidden="true">·</span>

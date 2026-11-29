@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { useStoreSettings } from '../context/StoreSettingsContext.tsx';
 import { api } from '../api.ts';
-import { Product, Variant, Customer } from '../types.ts';
+import { Product, Variant, Customer, PaymentChannel } from '../types.ts';
 import { formatCurrency } from '../lib/currency.ts';
+import { formatChannelKindLabel } from '../lib/paymentChannelsDirectory.ts';
 import {
   Search,
   Barcode,
@@ -18,7 +20,8 @@ import {
   Printer,
   X,
   AlertCircle,
-  Tag
+  Tag,
+  Building2
 } from 'lucide-react';
 
 interface CartItem {
@@ -36,6 +39,7 @@ interface CartItem {
 
 export function PosView() {
   const { user } = useAuth();
+  const { storeSettings } = useStoreSettings();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -65,7 +69,10 @@ export function PosView() {
   // Payment / Receipt State
   const [isCheckingOut, setIsCheckingOut] = useState<boolean>(false);
   const [showPaymentModal, setShowPaymentModal] = useState<boolean>(false);
-  const [paymentMethod, setPaymentMethod] = useState<'card' | 'cash' | 'mobile' | 'transfer'>('card');
+  const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
+  const [selectedChannelId, setSelectedChannelId] = useState<string>('');
+  const [paymentReference, setPaymentReference] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<string>('Cash');
   const [completedReceipt, setCompletedReceipt] = useState<any | null>(null);
   const [orderNotes, setOrderNotes] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -76,7 +83,26 @@ export function PosView() {
     loadCatalog();
     loadCustomers();
     loadStoreSettings();
+    loadPaymentChannels();
   }, []);
+
+  const loadPaymentChannels = async () => {
+    try {
+      const list = await api.getPaymentChannels(true);
+      const activeList: PaymentChannel[] = Array.isArray(list) ? list : [];
+      setPaymentChannels(activeList);
+      if (activeList.length > 0) {
+        setSelectedChannelId(prev => {
+          if (prev && activeList.some(c => c.id === prev)) return prev;
+          const def = activeList.find(c => Number(c.is_default) === 1) || activeList[0];
+          setPaymentMethod(def.name);
+          return def.id;
+        });
+      }
+    } catch {
+      // Keep fallback state if offline
+    }
+  };
 
   const loadStoreSettings = async () => {
     try {
@@ -223,9 +249,17 @@ export function PosView() {
   const grandTotal = Math.round((taxableAmount + taxAmount) * 100) / 100;
   const totalCartItems = cart.reduce((acc, it) => acc + it.quantity, 0);
 
+  const selectedChannel = paymentChannels.find(c => c.id === selectedChannelId) || paymentChannels[0] || null;
+
   // Checkout process with idempotency
   const handleConfirmPayment = async () => {
     if (cart.length === 0) return;
+
+    if (selectedChannel && Number(selectedChannel.ask_reference) === 1 && !paymentReference.trim()) {
+      setErrorMessage(`Please enter a transaction reference number for ${selectedChannel.name}.`);
+      return;
+    }
+
     setIsCheckingOut(true);
     setErrorMessage(null);
 
@@ -235,7 +269,9 @@ export function PosView() {
       const res = await api.checkout({
         cart_items: cart.map(i => ({ variant_id: i.variant_id, quantity: i.quantity })),
         customer_id: selectedCustomer?.id,
-        payment_method: paymentMethod,
+        payment_method: selectedChannel ? selectedChannel.name : paymentMethod,
+        payment_channel_id: selectedChannel?.id || null,
+        payment_reference: selectedChannel && Number(selectedChannel.ask_reference) === 1 ? paymentReference.trim() : null,
         discount_amount: calculatedDiscount,
         discount_type: 'fixed',
         include_vat: includeVat,
@@ -247,6 +283,7 @@ export function PosView() {
       setCart([]);
       setSelectedCustomer(null);
       setDiscountAmount(0);
+      setPaymentReference('');
       setOrderNotes('');
       setShowPaymentModal(false);
       setIsMobileCartOpen(false);
@@ -518,7 +555,12 @@ export function PosView() {
         {/* Payment CTA Button */}
         <button
           type="button"
-          onClick={() => setShowPaymentModal(true)}
+          onClick={() => {
+            setErrorMessage(null);
+            setPaymentReference('');
+            loadPaymentChannels();
+            setShowPaymentModal(true);
+          }}
           disabled={cart.length === 0}
           className={`w-full py-3 px-4 rounded-lg font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
             cart.length === 0
@@ -944,31 +986,100 @@ export function PosView() {
               )}
             </div>
 
-            {/* Payment Methods */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {[
-                { id: 'card', label: 'Credit Card / EMV', icon: CreditCard },
-                { id: 'cash', label: 'Cash Tender', icon: Banknote },
-                { id: 'mobile', label: 'Telebirr / Mobile', icon: Smartphone },
-                { id: 'transfer', label: 'Bank Wire / ACH', icon: CheckCircle }
-              ].map(pm => {
-                const Icon = pm.icon;
-                const isSel = paymentMethod === pm.id;
-                return (
-                  <button
-                    key={pm.id}
-                    onClick={() => setPaymentMethod(pm.id as any)}
-                    className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                      isSel
-                        ? 'border-[#1A1A1A] bg-[#1A1A1A] text-[#F9F8F6]'
-                        : 'border-[#E5E0D8] hover:border-[#B89B65] bg-white text-[#1A1A1A]'
-                    }`}
-                  >
-                    <Icon className={`w-5 h-5 mb-2 ${isSel ? 'text-[#B89B65]' : 'text-[#716D66]'}`} />
-                    <span className="text-xs font-semibold">{pm.label}</span>
-                  </button>
-                );
-              })}
+            {/* Active Payment Channels */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5 max-h-60 overflow-y-auto pr-0.5">
+                {paymentChannels.length > 0 ? (
+                  paymentChannels.map(ch => {
+                    const isSel = selectedChannel?.id === ch.id;
+                    const Icon =
+                      ch.kind === 'cash_drawer'
+                        ? Banknote
+                        : ch.kind === 'customer_credit'
+                        ? User
+                        : ch.kind === 'mobile_wallet'
+                        ? Smartphone
+                        : ch.kind === 'card'
+                        ? CreditCard
+                        : Building2;
+
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedChannelId(ch.id);
+                          setPaymentMethod(ch.name);
+                          setErrorMessage(null);
+                        }}
+                        className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                          isSel
+                            ? 'border-[#1C4E3D] bg-[#EAF3EE] text-[#1A1A1A] ring-1 ring-[#1C4E3D]'
+                            : 'border-[#E5E0D8] hover:border-[#B89B65] bg-white text-[#1A1A1A]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1 mb-1.5">
+                          <Icon className={`w-4 h-4 shrink-0 ${isSel ? 'text-[#1C4E3D]' : 'text-[#716D66]'}`} />
+                          {Number(ch.ask_reference) === 1 && (
+                            <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                              Ref #
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-xs font-semibold block leading-tight">{ch.name}</span>
+                          <span className="text-[10px] text-[#716D66] block mt-0.5 truncate">
+                            {formatChannelKindLabel(ch.kind)}
+                            {ch.account_number ? (
+                              <span className="font-mono tabular-nums"> · {ch.account_number}</span>
+                            ) : null}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                ) : (
+                  [
+                    { id: 'cash', label: 'Cash', icon: Banknote },
+                    { id: 'card', label: 'Card / POS', icon: CreditCard }
+                  ].map(pm => {
+                    const Icon = pm.icon;
+                    const isSel = paymentMethod === pm.id;
+                    return (
+                      <button
+                        key={pm.id}
+                        type="button"
+                        onClick={() => setPaymentMethod(pm.id)}
+                        className={`p-3 rounded-lg border text-left flex flex-col justify-between transition-all cursor-pointer ${
+                          isSel
+                            ? 'border-[#1C4E3D] bg-[#EAF3EE] text-[#1A1A1A]'
+                            : 'border-[#E5E0D8] hover:border-[#B89B65] bg-white text-[#1A1A1A]'
+                        }`}
+                      >
+                        <Icon className={`w-4 h-4 mb-1.5 ${isSel ? 'text-[#1C4E3D]' : 'text-[#716D66]'}`} />
+                        <span className="text-xs font-semibold">{pm.label}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Prompt for Reference Number when ask_reference is enabled */}
+              {selectedChannel && Number(selectedChannel.ask_reference) === 1 && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#1A1A1A] mb-1">
+                    {selectedChannel.name} Reference # <span className="text-red-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter transaction / transfer reference number..."
+                    value={paymentReference}
+                    onChange={e => setPaymentReference(e.target.value)}
+                    className="w-full p-2.5 border border-[#E5E0D8] rounded text-xs font-mono focus:outline-none focus:border-[#1C4E3D]"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Notes */}
@@ -1013,42 +1124,65 @@ export function PosView() {
             {/* Printable Receipt Container */}
             <div id="printable-receipt" className="text-center font-sans space-y-4">
               <div className="space-y-1">
-                <span className="text-[10px] tracking-[0.25em] uppercase text-[#716D66] font-medium block">
-                  {completedReceipt.settings?.receipt_header || '*** HIRBIT COLLECTION · HAWASSA ***\nPiyassa Mall, 1st Floor (Near Kibiru Hospital)'}
-                </span>
-                <h2 className="font-sans text-2xl font-semibold text-[#1A1A1A]">Hirbit Collection</h2>
-                <p className="text-[11px] text-[#716D66]">{completedReceipt.settings?.address || 'Hawassa Piyassa Mall, 1st Floor (Near Kibiru Hospital), Hawassa'}</p>
-                <p className="text-[11px] text-[#716D66]">{completedReceipt.settings?.phone || '+251 91 123 4567'}</p>
+                {(completedReceipt.settings?.receipt_header ?? storeSettings.receipt_header) && (
+                  <span className="text-[10px] tracking-[0.18em] uppercase text-[#716D66] font-medium block whitespace-pre-line">
+                    {completedReceipt.settings?.receipt_header ?? storeSettings.receipt_header}
+                  </span>
+                )}
+                <h2 className="font-sans text-2xl font-semibold text-[#1A1A1A]">
+                  {completedReceipt.settings?.business_name || storeSettings.business_name || 'Hirbit Collection'}
+                </h2>
+                {(completedReceipt.settings?.tagline || storeSettings.tagline) && (
+                  <p className="text-[11px] text-[#59554F]">
+                    {completedReceipt.settings?.tagline || storeSettings.tagline}
+                  </p>
+                )}
+                <p className="text-[11px] text-[#716D66]">
+                  {completedReceipt.settings?.address || storeSettings.address}
+                </p>
+                <p className="text-[11px] text-[#716D66] font-mono tabular-nums">
+                  {completedReceipt.settings?.phone || storeSettings.phone}
+                </p>
               </div>
 
               <div className="py-2 border-y border-[#E5E0D8] text-left text-[11px] space-y-1 text-[#716D66]">
                 <div className="flex justify-between">
                   <span>Receipt No:</span>
-                  <span className="font-mono text-[#1A1A1A] font-medium">{completedReceipt.receipt_number}</span>
+                  <span className="font-mono text-[#1A1A1A] font-medium tabular-nums">{completedReceipt.receipt_number}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Date:</span>
-                  <span>{new Date(completedReceipt.created_at).toLocaleString()}</span>
+                  <span className="font-mono tabular-nums">{new Date(completedReceipt.created_at).toLocaleString()}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Cashier:</span>
-                  <span>{completedReceipt.cashier_name}</span>
+                  <span>{completedReceipt.cashier_name || user?.full_name || 'Staff'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Tender:</span>
-                  <span className="capitalize">{completedReceipt.payment_method}</span>
+                  <span>Payment Channel:</span>
+                  <span className="font-medium text-[#1A1A1A]">
+                    {completedReceipt.payment_channel_name || completedReceipt.payment_method}
+                  </span>
                 </div>
+                {completedReceipt.payment_reference && (
+                  <div className="flex justify-between">
+                    <span>Reference #:</span>
+                    <span className="font-mono text-[#1A1A1A] tabular-nums">{completedReceipt.payment_reference}</span>
+                  </div>
+                )}
               </div>
 
               {/* Items Table */}
               <div className="text-left text-xs divide-y divide-[#F0EDE8]">
                 {completedReceipt.items?.map((it: any, idx: number) => (
-                  <div key={idx} className="py-2 flex justify-between">
+                  <div key={idx} className="py-2 flex justify-between gap-2">
                     <div>
                       <p className="font-medium text-[#1A1A1A]">{it.product_name}</p>
-                      <span className="text-[11px] text-[#716D66]">{it.variant_details} · Qty: {it.quantity} @ {formatCurrency(it.unit_price)}</span>
+                      <span className="text-[11px] text-[#716D66] font-mono tabular-nums">
+                        {it.variant_details} · Qty: {it.quantity} @ {formatCurrency(it.unit_price)}
+                      </span>
                     </div>
-                    <span className="font-medium text-[#1A1A1A] tabular-nums">{formatCurrency(it.total)}</span>
+                    <span className="font-mono font-medium text-[#1A1A1A] tabular-nums shrink-0">{formatCurrency(it.total)}</span>
                   </div>
                 ))}
               </div>
@@ -1057,28 +1191,30 @@ export function PosView() {
               <div className="pt-2 border-t border-[#E5E0D8] text-xs space-y-1 text-right">
                 <div className="flex justify-between text-[#716D66]">
                   <span>Subtotal:</span>
-                  <span className="tabular-nums">{formatCurrency(completedReceipt.subtotal)}</span>
+                  <span className="font-mono tabular-nums">{formatCurrency(completedReceipt.subtotal)}</span>
                 </div>
                 {Number(completedReceipt.discount_amount || 0) > 0 && (
                   <div className="flex justify-between text-emerald-700">
                     <span>Discount:</span>
-                    <span className="tabular-nums">-{formatCurrency(completedReceipt.discount_amount)}</span>
+                    <span className="font-mono tabular-nums">-{formatCurrency(completedReceipt.discount_amount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between text-[#716D66]">
-                  <span>Tax ({Math.round(Number(completedReceipt.tax_rate ?? taxRate) * 100)}%):</span>
-                  <span className="tabular-nums">{formatCurrency(completedReceipt.tax_amount)}</span>
+                  <span>VAT ({Math.round(Number(completedReceipt.tax_rate ?? 0) * 100)}%):</span>
+                  <span className="font-mono tabular-nums">{formatCurrency(completedReceipt.tax_amount)}</span>
                 </div>
                 <div className="flex justify-between font-sans text-lg font-bold text-[#1A1A1A] pt-1 border-t border-[#E5E0D8]">
                   <span>Total Paid:</span>
-                  <span className="tabular-nums">{formatCurrency(completedReceipt.total_amount)}</span>
+                  <span className="font-mono tabular-nums">{formatCurrency(completedReceipt.total_amount)}</span>
                 </div>
               </div>
 
               {/* Footer Note */}
-              <p className="text-[10px] text-[#716D66] leading-relaxed pt-2 border-t border-[#E5E0D8]">
-                {completedReceipt.settings?.receipt_footer}
-              </p>
+              {(completedReceipt.settings?.receipt_footer ?? storeSettings.receipt_footer) && (
+                <p className="text-[10px] text-[#716D66] leading-relaxed pt-2 border-t border-[#E5E0D8] whitespace-pre-line">
+                  {completedReceipt.settings?.receipt_footer ?? storeSettings.receipt_footer}
+                </p>
+              )}
             </div>
 
             {/* Print & Close Actions */}

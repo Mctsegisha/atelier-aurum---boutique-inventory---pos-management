@@ -13,18 +13,56 @@
     --font-serif: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-sans: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* Unified Theme Color Tokens */
+    --bg-app: #F9F8F6;
+    --surface-card: #FFFFFF;
+    --surface-subtle: #FAF9F7;
+    --surface-muted: #EFECE6;
+    --text-primary: #1A1A1A;
+    --text-secondary: #59554F;
+    --text-muted: #716D66;
+    --border-default: #E5E0D8;
+    --border-subtle: #F0EDE8;
+    --primary: #1C4E3D;
+    --primary-hover: #143B2E;
+    --primary-soft: #EAF3EE;
+    --accent-gold: #B89B65;
+    --success: #15803D;
+    --warning: #B45309;
+    --danger: #B91C1C;
   }
 
   html,
   body {
     font-family: var(--font-sans);
-    background-color: #F9F8F6;
-    color: #1A1A1A;
+    background-color: var(--bg-app);
+    color: var(--text-primary);
     overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
   }
 
   h1, h2, h3, h4, h5, h6, .font-boutique {
     font-family: var(--font-sans);
+  }
+
+  .font-mono,
+  code,
+  kbd,
+  pre {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -60,5 +98,6 @@
     padding: 20px;
     background: white !important;
     color: black !important;
+    font-family: var(--font-sans) !important;
   }
 }
