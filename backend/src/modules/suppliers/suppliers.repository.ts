@@ -161,7 +161,7 @@ export class SuppliersRepository {
 
   public getPurchaseOrderById(id: string) {
     const po = db.prepare(`
-      SELECT po.*, s.company_name as supplier_name, s.email as supplier_email
+      SELECT po.*, s.company_name as supplier_name, s.email as supplier_email, s.account_number as supplier_account_number
       FROM purchase_orders po
       LEFT JOIN suppliers s ON po.supplier_id = s.id
       WHERE po.id = ?
@@ -175,6 +175,7 @@ export class SuppliersRepository {
       vat_amount: Number(po.vat_amount || 0),
       paid_amount: Number(po.paid_amount || 0),
       include_vat: Number(po.include_vat || 0),
+      email_sent: Number(po.email_sent || 0),
       payment_terms: po.payment_terms || 'cash'
     };
   }
@@ -192,7 +193,7 @@ export class SuppliersRepository {
   public markPoEmailSent(poId: string, recipient: string) {
     db.prepare(`
       UPDATE purchase_orders
-      SET email_sent_at = NOW(), email_recipient = ?
+      SET email_sent = 1, email_sent_at = NOW(), email_recipient = ?
       WHERE id = ?
     `).run(recipient, poId);
     return this.getPurchaseOrderById(poId);

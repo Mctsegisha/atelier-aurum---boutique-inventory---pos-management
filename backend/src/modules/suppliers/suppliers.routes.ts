@@ -40,6 +40,6 @@ router.post('/purchase-orders', authenticateUser, requireRole(['admin']), valida
 router.post('/purchase-orders/:id/receive', authenticateUser, requireRole(['admin', 'store_person']), validateRequest(receivePoSchema), suppliersController.receivePurchaseOrder);
 router.post('/purchase-orders/:id/cancel', authenticateUser, requireRole(['admin']), suppliersController.cancelPurchaseOrder);
 router.post('/purchase-orders/:id/payment', authenticateUser, requireRole(['admin']), validateRequest(recordPoPaymentSchema), suppliersController.recordPoPayment);
-router.post('/purchase-orders/:id/send-email', authenticateUser, requireRole(['admin', 'store_person']), validateRequest(sendPoEmailSchema), suppliersController.sendPurchaseOrderEmail);
+router.post('/purchase-orders/:id/send-email', authenticateUser, requireRole(['admin']), validateRequest(sendPoEmailSchema), suppliersController.sendPurchaseOrderEmail);
 
 export default router;

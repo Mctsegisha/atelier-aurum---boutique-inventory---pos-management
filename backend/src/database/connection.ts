@@ -468,6 +468,7 @@ export function initDatabase(): void {
         ALTER TABLE product_variants ADD COLUMN IF NOT EXISTS expiry_date DATE;
         ALTER TABLE product_variants ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2);
         ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2);
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS email_sent INTEGER DEFAULT 0;
         ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS email_sent_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS email_recipient TEXT;
         ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS payment_terms TEXT DEFAULT 'cash';
@@ -516,7 +517,9 @@ export function initDatabase(): void {
         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
       );
-      CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
+        CREATE INDEX IF NOT EXISTS idx_profiles_lower_email ON profiles (LOWER(email));
+        CREATE INDEX IF NOT EXISTS idx_profiles_lower_username ON profiles (LOWER(username));
+        CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
       CREATE INDEX IF NOT EXISTS idx_store_assets_status ON store_assets(status);
 
       CREATE TABLE IF NOT EXISTS customer_requests (

@@ -75,6 +75,28 @@ export function verifyToken(token: string): { id: string; role: string; username
   return decoded;
 }
 
+const ROLE_PERMISSIONS_CACHE = new Map<string, { keys: string[]; expiresAt: number }>();
+const ROLE_CACHE_TTL_MS = 60_000;
+
+function getCachedRolePermissions(role: string): string[] {
+  const now = Date.now();
+  const cached = ROLE_PERMISSIONS_CACHE.get(role);
+  if (cached && cached.expiresAt > now) {
+    return cached.keys;
+  }
+
+  const permRows = db.prepare(`
+    SELECT p.key
+    FROM role_permissions rp
+    JOIN permissions p ON rp.permission_id = p.id
+    WHERE rp.role_id = ?
+  `).all(role) as { key: string }[];
+
+  const keys = permRows.map(r => r.key);
+  ROLE_PERMISSIONS_CACHE.set(role, { keys, expiresAt: now + ROLE_CACHE_TTL_MS });
+  return keys;
+}
+
 export function authenticateUser(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -99,14 +121,6 @@ export function authenticateUser(req: AuthenticatedRequest, res: Response, next:
       return next(new ForbiddenError('Staff account has been deactivated by administration.'));
     }
 
-    // Role permissions lookup
-    const permRows = db.prepare(`
-      SELECT p.key
-      FROM role_permissions rp
-      JOIN permissions p ON rp.permission_id = p.id
-      WHERE rp.role_id = ?
-    `).all(userRow.role) as { key: string }[];
-
     req.user = {
       id: userRow.id,
       username: userRow.username,
@@ -115,7 +129,7 @@ export function authenticateUser(req: AuthenticatedRequest, res: Response, next:
       role: userRow.role as Role,
       phone: userRow.phone,
       avatar_url: userRow.avatar_url,
-      permissions: permRows.map(r => r.key)
+      permissions: getCachedRolePermissions(userRow.role)
     };
 
     next();

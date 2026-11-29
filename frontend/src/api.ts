@@ -122,15 +122,23 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   }
 
   let response: Response;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
   try {
     response = await fetch(url, {
       ...options,
-      headers
+      headers,
+      signal: options.signal ?? controller.signal
     });
   } catch (networkErr: any) {
-    const errorMsg = `Unable to connect to Hirbit Collection API server at ${url}. Please check your connection.`;
-    emitToast('error', errorMsg, 'Network Disconnected');
+    const isTimeout = networkErr?.name === 'AbortError';
+    const errorMsg = isTimeout
+      ? 'Request timed out. Please check your connection and try again.'
+      : `Unable to connect to Hirbit Collection API server at ${url}. Please check your connection.`;
+    emitToast('error', errorMsg, isTimeout ? 'Connection Timeout' : 'Network Disconnected');
     throw new ApiError(errorMsg, 0);
+  } finally {
+    clearTimeout(timeoutId);
   }
 
   const data = await response.json().catch(() => null);
@@ -287,6 +295,7 @@ export const api = {
     payment_method: string;
     discount_amount?: number;
     discount_type?: 'fixed' | 'percentage';
+    include_vat?: boolean;
     notes?: string;
     idempotency_key?: string;
   }) => request<{ message: string; receipt: any }>('/api/pos/checkout', {

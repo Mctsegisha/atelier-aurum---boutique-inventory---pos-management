@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../api.ts';
 import { AuditLog } from '../types.ts';
 import { SkeletonTableRows } from '../components/common/SkeletonLoader.tsx';
+import { PageHeader } from '../components/common/PageHeader.tsx';
 import {
   Search,
   RefreshCw,
@@ -78,28 +79,22 @@ export function AuditLogsView() {
 
   return (
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-[#E5E0D8]">
-        <div>
-          <span className="text-xs uppercase tracking-widest text-[#B89B65] font-medium">
-            Forensic & Compliance Oversight
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-sans font-medium text-[#1A1A1A] mt-1">Security Audit Trail</h1>
-          <p className="text-xs text-[#716D66] mt-1">
-            Immutable log of all staff logins, role assignments, inventory alterations, checkouts, and configuration changes.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={loadLogs}
-          disabled={isLoading}
-          className="w-full sm:w-auto justify-center px-3.5 py-2 bg-white border border-[#E5E0D8] hover:border-[#1E3E31] text-[#1A1A1A] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-          <span>Refresh Logs</span>
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Forensic & Compliance Oversight"
+        title="Security Audit Trail"
+        subtitle="Immutable log of staff logins, role assignments, inventory adjustments, checkouts, and configuration changes."
+        actions={
+          <button
+            type="button"
+            onClick={loadLogs}
+            disabled={isLoading}
+            className="w-full sm:w-auto justify-center px-3.5 py-2 bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] text-[#1A1A1A] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+            <span>Refresh Logs</span>
+          </button>
+        }
+      />
 
       {errorMsg && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center justify-between gap-3">

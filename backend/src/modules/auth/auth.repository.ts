@@ -14,13 +14,17 @@ export interface ProfileRecord {
   updated_at: string;
 }
 
+const PROFILE_AUTH_COLUMNS = `
+  id, username, email, password_hash, full_name, role, is_active, phone, avatar_url, created_at, updated_at
+`;
+
 export class AuthRepository {
   public findByCredential(credential: string): ProfileRecord | undefined {
     const term = credential.trim().toLowerCase();
 
-    // Check direct email or username match
+    // Check direct email or username match using functional indexes on LOWER(email) / LOWER(username)
     let user = db.prepare(`
-      SELECT * FROM profiles
+      SELECT ${PROFILE_AUTH_COLUMNS} FROM profiles
       WHERE LOWER(email) = ? OR LOWER(username) = ?
       LIMIT 1
     `).get(term, term) as ProfileRecord | undefined;
@@ -28,11 +32,11 @@ export class AuthRepository {
     // Brand alias support: If admin@aurastore.et or aurastore domain is entered, map to corresponding staff
     if (!user) {
       if (term === 'admin@aurastore.et' || term === 'owner@aurastore.et' || term === 'admin@hirbitcollection.com') {
-        user = db.prepare(`SELECT * FROM profiles WHERE role = 'admin' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
+        user = db.prepare(`SELECT ${PROFILE_AUTH_COLUMNS} FROM profiles WHERE role = 'admin' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
       } else if (term === 'manager@aurastore.et' || term === 'store@aurastore.et' || term === 'storeperson@hirbitcollection.com') {
-        user = db.prepare(`SELECT * FROM profiles WHERE role = 'store_person' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
+        user = db.prepare(`SELECT ${PROFILE_AUTH_COLUMNS} FROM profiles WHERE role = 'store_person' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
       } else if (term === 'sales@aurastore.et' || term === 'cashier@aurastore.et' || term === 'sales@hirbitcollection.com') {
-        user = db.prepare(`SELECT * FROM profiles WHERE role = 'sales' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
+        user = db.prepare(`SELECT ${PROFILE_AUTH_COLUMNS} FROM profiles WHERE role = 'sales' AND is_active = 1 LIMIT 1`).get() as ProfileRecord | undefined;
       }
     }
 

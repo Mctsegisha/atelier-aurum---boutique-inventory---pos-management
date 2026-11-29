@@ -1,14 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAssetSchema, updateAssetSchema } from '../src/modules/assets/assets.schemas.js';
-import {
-  createPoSchema,
-  sendPoEmailSchema,
-  createSupplierSchema,
-  quickCreateProductSchema,
-  createCustomerRequestSchema,
-  recordPoPaymentSchema
-} from '../src/modules/suppliers/suppliers.schemas.js';
+import { createPoSchema, sendPoEmailSchema, createSupplierSchema, quickCreateProductSchema, createCustomerRequestSchema, recordPoPaymentSchema } from '../src/modules/suppliers/suppliers.schemas.js';
+import { checkoutSchema } from '../src/modules/pos/pos.schemas.js';
 import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema } from '../src/modules/settings/settings.schemas.js';
 
 describe('Asset Registration Validation Schemas', () => {
@@ -187,5 +181,44 @@ describe('Purchases Redesign, Supplier TIN/AC, Quick Product & Customer Requests
       amount: 1000
     });
     assert.equal(pay.amount, 1000);
+  });
+});
+
+describe('POS Checkout Optional VAT Schema', () => {
+  it('should accept include_vat: false and include_vat: true', () => {
+    const noVat = checkoutSchema.body.parse({
+      cart_items: [{ variant_id: 'v_1', quantity: 2 }],
+      payment_method: 'cash',
+      include_vat: false
+    });
+    assert.equal(noVat.include_vat, false);
+
+    const withVat = checkoutSchema.body.parse({
+      cart_items: [{ variant_id: 'v_1', quantity: 1 }],
+      payment_method: 'card',
+      include_vat: true
+    });
+    assert.equal(withVat.include_vat, true);
+  });
+
+  it('should validate createPoSchema with send_email and recipient_email', () => {
+    const parsed = createPoSchema.body.parse({
+      supplier_id: 's_1',
+      status: 'ordered',
+      payment_terms: 'cash',
+      send_email: true,
+      recipient_email: 'orders@supplier.et',
+      items: [
+        {
+          variant_id: 'v_1',
+          quantity_ordered: 5,
+          batch_number: 'B-101',
+          selling_price: 200,
+          buying_price: 500
+        }
+      ]
+    });
+    assert.equal(parsed.send_email, true);
+    assert.equal(parsed.recipient_email, 'orders@supplier.et');
   });
 });

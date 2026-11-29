@@ -109,7 +109,10 @@ export function SalesView() {
     s.customer_phone?.includes(search)
   );
 
-  const totalRevenue = sales.reduce((sum, s) => sum + s.total_amount, 0);
+  const totalRevenue = filteredSales.reduce((sum, s) => {
+    if (s.payment_status === 'voided' || s.payment_status === 'cancelled') return sum;
+    return sum + Math.max(0, Number(s.total_amount || 0) - Number(s.refunded_amount || 0));
+  }, 0);
 
   return (
     <div className="p-6 space-y-6">

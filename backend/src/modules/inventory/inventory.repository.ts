@@ -56,7 +56,7 @@ export class InventoryRepository {
     }
 
     if (filters.search) {
-      sql += ` AND (p.name LIKE ? OR pv.sku LIKE ? OR pv.barcode LIKE ? OR pv.variant_name LIKE ? OR c.name LIKE ? OR sc.name LIKE ?)`;
+      sql += ` AND (LOWER(p.name) LIKE LOWER(?) OR LOWER(pv.sku) LIKE LOWER(?) OR LOWER(COALESCE(pv.barcode, '')) LIKE LOWER(?) OR LOWER(COALESCE(pv.variant_name, '')) LIKE LOWER(?) OR LOWER(COALESCE(c.name, '')) LIKE LOWER(?) OR LOWER(COALESCE(sc.name, '')) LIKE LOWER(?))`;
       const term = `%${filters.search}%`;
       params.push(term, term, term, term, term, term);
     }

@@ -78,28 +78,31 @@ export class SuppliersService {
     const rawStatus = body.status === 'draft' ? 'draft' : 'ordered';
     const isVatIncluded = Boolean(include_vat);
 
-    let subtotal = 0;
+    let subtotalCents = 0;
     const normalizedItems = items.map((it: any) => {
       const qty = Number(it.quantity_ordered);
-      const lineTotal = it.buying_price !== undefined
-        ? Number(it.buying_price)
-        : qty * Number(it.unit_cost || 0);
-      const unitCost = qty > 0 ? lineTotal / qty : 0;
-      subtotal += lineTotal;
+      const lineTotalCents = it.buying_price !== undefined
+        ? Math.round(Number(it.buying_price) * 100)
+        : Math.round(qty * Number(it.unit_cost || 0) * 100);
+      const unitCostCents = qty > 0 ? Math.round(lineTotalCents / qty) : 0;
+      subtotalCents += lineTotalCents;
       return {
         ...it,
         qty,
-        unitCost: Math.round(unitCost * 100) / 100,
-        lineTotal: Math.round(lineTotal * 100) / 100
+        unitCost: unitCostCents / 100,
+        lineTotal: lineTotalCents / 100
       };
     });
 
-    subtotal = Math.round(subtotal * 100) / 100;
-    const vatAmount = isVatIncluded ? Math.round(subtotal * 0.15 * 100) / 100 : 0;
-    const totalCost = Math.round((subtotal + vatAmount) * 100) / 100;
-    const paidAmount = payment_terms === 'cash'
-      ? totalCost
-      : Math.min(totalCost, Math.max(0, Number(body.paid_amount || 0)));
+    const subtotal = subtotalCents / 100;
+    const vatCents = isVatIncluded ? Math.round(subtotalCents * 0.15) : 0;
+    const vatAmount = vatCents / 100;
+    const totalCents = subtotalCents + vatCents;
+    const totalCost = totalCents / 100;
+    const paidCents = payment_terms === 'cash'
+      ? totalCents
+      : Math.min(totalCents, Math.max(0, Math.round(Number(body.paid_amount || 0) * 100)));
+    const paidAmount = paidCents / 100;
 
     this.repo.executeTransaction(() => {
       db.prepare(`
@@ -168,6 +171,72 @@ export class SuppliersService {
       });
     });
 
+    let emailStatus: {
+      attempted: boolean;
+      sent: boolean;
+      recipient?: string | null;
+      mailto_url?: string;
+      error?: string;
+    } = { attempted: false, sent: false };
+
+    if (body.send_email) {
+      emailStatus.attempted = true;
+      const targetEmail = (body.recipient_email || supplier.email || '').trim();
+      if (!targetEmail) {
+        emailStatus.error = 'No supplier email address provided.';
+      } else {
+        try {
+          const poItems = this.repo.getPurchaseOrderItems(poId);
+          const itemLines = poItems.map((it: any, idx: number) => {
+            const name = it.is_custom ? it.item_name || 'Custom Item' : it.product_name || 'Product';
+            const batchInfo = it.batch_number ? ` | Batch: ${it.batch_number}` : '';
+            const expInfo = it.expiry_date ? ` | Exp: ${String(it.expiry_date).slice(0, 10)}` : '';
+            return `${idx + 1}. ${name} — Qty: ${it.quantity_ordered} @ ${Number(it.unit_cost).toFixed(2)} ETB (Line: ${Number(it.total_cost).toFixed(2)} ETB)${batchInfo}${expInfo}`;
+          });
+
+          const termsLine = payment_terms === 'credit'
+            ? `Payment Terms: Credit${due_date ? ` (Due: ${due_date})` : ''}`
+            : 'Payment Terms: Cash';
+          const vatLine = isVatIncluded ? `VAT (15%): ${vatAmount.toFixed(2)} ETB\n` : '';
+          const acctLine = supplier.account_number ? `Our Account #: ${supplier.account_number}\n` : '';
+          const notesLine = notes ? `\nNotes: ${notes}\n` : '';
+
+          const subject = `Purchase Order ${orderNumber} — Hirbit Collection`;
+          const bodyText =
+            `Dear ${supplier.company_name},\n\n` +
+            `Please find our Purchase Order ${orderNumber} from Hirbit Collection:\n` +
+            acctLine +
+            `${termsLine}\n\n` +
+            `Items:\n${itemLines.join('\n')}\n\n` +
+            `Subtotal: ${subtotal.toFixed(2)} ETB\n` +
+            vatLine +
+            `Total: ${totalCost.toFixed(2)} ETB\n` +
+            notesLine +
+            `\nBest regards,\nHirbit Collection`;
+
+          const emailRes = this.sendPurchaseOrderEmail(poId, user, {
+            to_email: targetEmail,
+            subject,
+            message: bodyText
+          });
+
+          emailStatus = {
+            attempted: true,
+            sent: true,
+            recipient: targetEmail,
+            mailto_url: emailRes.mailto_url
+          };
+        } catch (err: any) {
+          emailStatus = {
+            attempted: true,
+            sent: false,
+            recipient: targetEmail,
+            error: err?.message || 'Email delivery failed; purchase order was saved.'
+          };
+        }
+      }
+    }
+
     return {
       id: poId,
       orderNumber,
@@ -176,6 +245,7 @@ export class SuppliersService {
       totalCost,
       paid_amount: paidAmount,
       status: rawStatus,
+      email_status: emailStatus,
       message: 'Purchase order saved.'
     };
   }

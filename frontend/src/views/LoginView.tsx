@@ -162,6 +162,7 @@ export function LoginView() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     const t = T[lang];
 
     if (!credential.trim() || !password) {
@@ -171,18 +172,33 @@ export function LoginView() {
 
     setErrorMsg(null);
     setIsSubmitting(true);
+    const t0 = performance.now();
 
     try {
       await login(credential.trim(), password, keepSignedIn);
-      // Successful login automatically navigates via AuthContext state change in App.tsx
+      console.info(`[Auth] Login completed in ${(performance.now() - t0).toFixed(0)}ms`);
     } catch (err: any) {
       console.error('[Sign-in Error]', err);
-      const isBadCred =
-        err?.status === 401 ||
-        err?.message?.toLowerCase().includes('invalid') ||
-        err?.message?.toLowerCase().includes('credentials');
+      const status = err?.status;
+      const rawMsg = (err?.message || '').toLowerCase();
 
-      const messageToDisplay = isBadCred ? t.bad : err?.message || t.bad;
+      let messageToDisplay: string;
+      if (status === 401 || rawMsg.includes('invalid') || rawMsg.includes('credentials')) {
+        messageToDisplay =
+          lang === 'en'
+            ? 'Invalid email/username or password. Please check your details and try again.'
+            : t.bad;
+      } else if (status === 403 || rawMsg.includes('inactive') || rawMsg.includes('deactivated')) {
+        messageToDisplay =
+          err?.message ||
+          'Your staff account is currently inactive. Please contact your store administrator.';
+      } else if (status === 0 || (typeof status === 'number' && status >= 500) || rawMsg.includes('network') || rawMsg.includes('connect') || rawMsg.includes('timeout')) {
+        messageToDisplay =
+          'Unable to sign in right now due to a connection or server issue. Please try again in a moment.';
+      } else {
+        messageToDisplay = err?.message || t.bad;
+      }
+
       triggerError(messageToDisplay);
       setPassword('');
       if (passwordInputRef.current) {

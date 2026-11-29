@@ -50,7 +50,7 @@ export class SalesRepository {
     }
 
     if (filters.search) {
-      sql += ` AND (s.receipt_number LIKE ? OR c.full_name LIKE ? OR c.phone LIKE ?)`;
+      sql += ` AND (LOWER(s.receipt_number) LIKE LOWER(?) OR LOWER(COALESCE(c.full_name, '')) LIKE LOWER(?) OR LOWER(COALESCE(c.phone, '')) LIKE LOWER(?))`;
       const term = `%${filters.search}%`;
       params.push(term, term, term);
     }

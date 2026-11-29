@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
+import { useToast } from '../context/ToastContext.tsx';
+import { PageHeader } from '../components/common/PageHeader.tsx';
 import { api } from '../api.ts';
 import {
   Supplier,
@@ -72,6 +74,7 @@ function getLastDayOfMonth(year: number, month: number): number {
 
 export function SuppliersView() {
   const { role } = useAuth();
+  const { addToast } = useToast();
   const isAdmin = role === 'admin';
 
   const [activeTab, setActiveTab] = useState<SubTab>('purchases');
@@ -132,6 +135,8 @@ export function SuppliersView() {
   const [poIncludeVat, setPoIncludeVat] = useState<boolean>(false);
   const [poInvoiceNumber, setPoInvoiceNumber] = useState<string>('');
   const [poNotes, setPoNotes] = useState<string>('');
+  const [sendEmailToSupplier, setSendEmailToSupplier] = useState<boolean>(false);
+  const [recipientEmailOverride, setRecipientEmailOverride] = useState<string>('');
   const [isSavingPo, setIsSavingPo] = useState<boolean>(false);
 
   // View PO Detail / Payment / Email Modals
@@ -306,6 +311,8 @@ export function SuppliersView() {
     setPoIncludeVat(false);
     setPoInvoiceNumber('');
     setPoNotes('');
+    setSendEmailToSupplier(false);
+    setRecipientEmailOverride('');
     setProductSearchQuery('');
     setShowQuickProductForm(false);
     setIsNewPurchaseMode(true);
@@ -428,7 +435,7 @@ export function SuppliersView() {
 
     setIsSavingPo(true);
     try {
-      await api.createPurchaseOrder({
+      const res = await api.createPurchaseOrder({
         supplier_id: poSupplierId,
         status: 'ordered',
         payment_terms: poPaymentTerms,
@@ -437,6 +444,8 @@ export function SuppliersView() {
         include_vat: poIncludeVat,
         supplier_invoice_number: poInvoiceNumber.trim() || null,
         notes: poNotes.trim() || null,
+        send_email: sendEmailToSupplier,
+        recipient_email: sendEmailToSupplier ? recipientEmailOverride.trim() || null : null,
         items: builderItems.map(item => ({
           is_custom: false,
           variant_id: item.variant_id,
@@ -447,6 +456,28 @@ export function SuppliersView() {
           buying_price: Number(item.buying_price || 0)
         }))
       });
+
+      if (res?.email_status?.attempted) {
+        if (res.email_status.sent) {
+          addToast({
+            type: 'success',
+            title: `Purchase ${res.orderNumber} Saved & Emailed`,
+            message: `Purchase order logged for delivery to ${res.email_status.recipient}.`
+          });
+        } else {
+          addToast({
+            type: 'warning',
+            title: `Purchase ${res.orderNumber} Saved`,
+            message: res.email_status.error || 'Email could not be sent automatically; you can retry from the PO details.'
+          });
+        }
+      } else {
+        addToast({
+          type: 'success',
+          title: `Purchase ${res.orderNumber} Saved`,
+          message: 'Purchase order recorded successfully.'
+        });
+      }
 
       setIsNewPurchaseMode(false);
       setActiveTab('purchases');
@@ -505,16 +536,35 @@ export function SuppliersView() {
 
   // Email modal helpers
   const openEmailModal = (po: PurchaseOrder) => {
+    const supplier = suppliers.find(s => s.id === po.supplier_id);
     const items = po.items || [];
     const lines = items.map((it, idx) => {
       const name = it.is_custom ? it.item_name || 'Custom Item' : it.product_name || 'Catalog Item';
-      return `${idx + 1}. ${name} — Qty: ${it.quantity_ordered} @ ${Number(it.unit_cost).toFixed(2)} ETB`;
+      const batch = it.batch_number ? ` | Batch: ${it.batch_number}` : '';
+      const exp = it.expiry_date ? ` | Exp: ${String(it.expiry_date).slice(0, 10)}` : '';
+      return `${idx + 1}. ${name} — Qty: ${it.quantity_ordered} @ ${Number(it.unit_cost).toFixed(2)} ETB (Line: ${Number(it.total_cost).toFixed(2)} ETB)${batch}${exp}`;
     });
+    const acctLine = supplier?.account_number ? `Our Account #: ${supplier.account_number}\n` : '';
+    const termsLine = po.payment_terms === 'credit'
+      ? `Payment Terms: Credit${po.due_date ? ` (Due: ${String(po.due_date).slice(0, 10)})` : ''}\n`
+      : 'Payment Terms: Cash\n';
+    const vatLine = po.include_vat ? `VAT (15%): ${formatEtb(po.vat_amount || 0)}\n` : '';
+    const notesLine = po.notes ? `\nNotes: ${po.notes}\n` : '';
+
     setEmailPo(po);
-    setEmailTo(po.supplier_email || po.email_recipient || '');
+    setEmailTo(po.supplier_email || supplier?.email || po.email_recipient || '');
     setEmailSubject(`Purchase Order ${po.order_number} — Hirbit Collection`);
     setEmailBody(
-      `Dear ${po.supplier_name || 'Supplier'},\n\nPlease find our Purchase Order ${po.order_number} from Hirbit Collection:\n\n${lines.join('\n')}\n\nTotal: ${formatEtb(po.total_cost)}\n\nBest regards,\nHirbit Collection`
+      `Dear ${po.supplier_name || 'Supplier'},\n\n` +
+      `Please find our Purchase Order ${po.order_number} from Hirbit Collection:\n` +
+      acctLine +
+      termsLine +
+      `\nItems:\n${lines.join('\n')}\n\n` +
+      `Subtotal: ${formatEtb(po.subtotal ?? po.total_cost)}\n` +
+      vatLine +
+      `Total: ${formatEtb(po.total_cost)}\n` +
+      notesLine +
+      `\nBest regards,\nHirbit Collection`
     );
     setEmailSuccessInfo(null);
   };
@@ -895,7 +945,12 @@ export function SuppliersView() {
               <select
                 required
                 value={poSupplierId}
-                onChange={e => setPoSupplierId(e.target.value)}
+                onChange={e => {
+                  const nextId = e.target.value;
+                  setPoSupplierId(nextId);
+                  const found = suppliers.find(s => s.id === nextId);
+                  setRecipientEmailOverride(found?.email || '');
+                }}
                 className="w-full p-2.5 border border-[#E5E0D8] rounded-lg bg-white text-xs focus:outline-none focus:border-[#1C4E3D]"
               >
                 <option value="">Choose a supplier</option>
@@ -1027,6 +1082,46 @@ export function SuppliersView() {
               />
             </div>
 
+            {/* Email purchase order to supplier */}
+            <div className="p-3 bg-[#FAF9F7] border border-[#E5E0D8] rounded-lg space-y-2.5">
+              <label className="flex items-center gap-2 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={sendEmailToSupplier}
+                  onChange={e => setSendEmailToSupplier(e.target.checked)}
+                  className="w-4 h-4 rounded border-[#D8D2C7] text-[#1C4E3D] focus:ring-0 cursor-pointer"
+                />
+                <span className="text-xs font-semibold text-[#1A1A1A]">
+                  Email purchase order to supplier
+                </span>
+              </label>
+
+              {sendEmailToSupplier && (
+                <div className="space-y-2 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#59554F] mb-1">
+                      Recipient email
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="supplier@example.com"
+                      value={recipientEmailOverride}
+                      onChange={e => setRecipientEmailOverride(e.target.value)}
+                      className="w-full p-2 bg-white border border-[#E5E0D8] rounded-md text-xs focus:outline-none focus:border-[#1C4E3D]"
+                    />
+                  </div>
+                  {!recipientEmailOverride.trim() && (
+                    <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1.5">
+                      This supplier does not have an email saved yet. Enter a recipient email above to send the PO.
+                    </p>
+                  )}
+                  <p className="text-[10px] text-[#716D66]">
+                    Includes PO #, Your A/C #, itemized products, batch/expiry, unit &amp; line prices, VAT, payment terms, and notes.
+                  </p>
+                </div>
+              )}
+            </div>
+
             <button
               type="submit"
               disabled={isSavingPo}
@@ -1045,40 +1140,19 @@ export function SuppliersView() {
   // =========================================================================
   return (
     <div className="p-4 sm:p-6 space-y-5 font-sans">
-      {/* Header */}
-      <div className="space-y-4">
-        <div>
-          <h1 className="text-2xl font-semibold text-[#1A1A1A] tracking-tight">Purchases</h1>
-          <p className="text-xs text-[#716D66] mt-0.5">
-            Record what arrives, track what you owe suppliers.
-          </p>
-        </div>
-
-        {/* Sub-Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center p-1 bg-[#EFECE6] rounded-lg border border-[#E5E0D8] overflow-x-auto max-w-full">
-            {[
-              { id: 'purchases', label: 'Purchases' },
-              { id: 'what_to_order', label: 'What to order' },
-              { id: 'who_i_owe', label: 'Who I owe' },
-              { id: 'suppliers', label: 'Suppliers' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as SubTab)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                  activeTab === tab.id
-                    ? 'bg-white text-[#1A1A1A] shadow-xs font-semibold'
-                    : 'text-[#59554F] hover:text-[#1A1A1A]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {activeTab === 'purchases' && isAdmin && (
+      <PageHeader
+        title="Purchases"
+        subtitle="Record what arrives, track what you owe suppliers."
+        tabs={[
+          { id: 'purchases', label: 'Purchases' },
+          { id: 'what_to_order', label: 'What to order' },
+          { id: 'who_i_owe', label: 'Who I owe' },
+          { id: 'suppliers', label: 'Suppliers' }
+        ]}
+        activeTab={activeTab}
+        onTabChange={id => setActiveTab(id as SubTab)}
+        actions={
+          activeTab === 'purchases' && isAdmin ? (
             <button
               type="button"
               onClick={openNewPurchaseForm}
@@ -1087,9 +1161,9 @@ export function SuppliersView() {
               <Plus className="w-3.5 h-3.5" />
               <span>New purchase</span>
             </button>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       {errorMsg && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center justify-between gap-3">
@@ -1113,20 +1187,26 @@ export function SuppliersView() {
                 { id: 'received', label: 'Received' },
                 { id: 'cancelled', label: 'Cancelled' }
               ] as Array<{ id: PoStatusFilter; label: string }>
-            ).map(pill => (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setPoStatusFilter(pill.id)}
-                className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-                  poStatusFilter === pill.id
-                    ? 'bg-[#1C4E3D] text-white border-[#1C4E3D]'
-                    : 'bg-white text-[#59554F] border-[#E5E0D8] hover:border-[#1C4E3D]'
-                }`}
-              >
-                {pill.label}
-              </button>
-            ))}
+            ).map(pill => {
+              const count = pill.id === 'all'
+                ? orders.length
+                : orders.filter(o => (o.status === 'pending' ? 'ordered' : o.status) === pill.id).length;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setPoStatusFilter(pill.id)}
+                  className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    poStatusFilter === pill.id
+                      ? 'bg-[#1C4E3D] text-white border-[#1C4E3D]'
+                      : 'bg-white text-[#59554F] border-[#E5E0D8] hover:border-[#1C4E3D]'
+                  }`}
+                >
+                  <span>{pill.label}</span>
+                  <span className="font-mono text-[10px] opacity-80">{count}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden shadow-xs">
@@ -1838,18 +1918,20 @@ export function SuppliersView() {
               )}
 
             <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#E5E0D8]">
-              <button
-                type="button"
-                onClick={() => {
-                  const target = viewingPo;
-                  setViewingPo(null);
-                  openEmailModal(target);
-                }}
-                className="px-3.5 py-2 border border-[#E5E0D8] rounded-lg font-medium text-[#1A1A1A] hover:bg-gray-50 flex items-center gap-1.5 cursor-pointer"
-              >
-                <Mail className="w-3.5 h-3.5" />
-                <span>Send Email</span>
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = viewingPo;
+                    setViewingPo(null);
+                    openEmailModal(target);
+                  }}
+                  className="px-3.5 py-2 border border-[#E5E0D8] rounded-lg font-medium text-[#1A1A1A] hover:bg-gray-50 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Send Email</span>
+                </button>
+              )}
               {(viewingPo.status === 'ordered' || viewingPo.status === 'pending' || viewingPo.status === 'draft' || viewingPo.status === 'partial') && (
                 <button
                   type="button"

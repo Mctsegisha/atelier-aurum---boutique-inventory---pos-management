@@ -39,6 +39,8 @@ export const createPoSchema = {
     supplier_invoice_number: z.string().max(80).optional().nullable(),
     expected_date: z.string().optional().nullable(),
     notes: z.string().max(500).optional().nullable(),
+    send_email: z.boolean().optional().default(false),
+    recipient_email: z.string().email('Valid recipient email is required').optional().nullable().or(z.literal('')),
     items: z
       .array(
         z

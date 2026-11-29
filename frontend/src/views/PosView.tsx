@@ -48,6 +48,8 @@ export function PosView() {
   // Cart State
   const [cart, setCart] = useState<CartItem[]>([]);
   const [taxRate, setTaxRate] = useState<number>(0.15); // Standard 15% Ethiopian VAT
+  const [includeVat, setIncludeVat] = useState<boolean>(false);
+  const [isMobileCartOpen, setIsMobileCartOpen] = useState<boolean>(false);
   const [discountAmount, setDiscountAmount] = useState<number>(0);
   const [discountType, setDiscountType] = useState<'fixed' | 'percentage'>('fixed');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -217,8 +219,9 @@ export function PosView() {
   }
 
   const taxableAmount = Math.max(0, subtotal - calculatedDiscount);
-  const taxAmount = Math.round(taxableAmount * taxRate * 100) / 100;
+  const taxAmount = includeVat ? Math.round(taxableAmount * taxRate * 100) / 100 : 0;
   const grandTotal = Math.round((taxableAmount + taxAmount) * 100) / 100;
+  const totalCartItems = cart.reduce((acc, it) => acc + it.quantity, 0);
 
   // Checkout process with idempotency
   const handleConfirmPayment = async () => {
@@ -235,6 +238,7 @@ export function PosView() {
         payment_method: paymentMethod,
         discount_amount: calculatedDiscount,
         discount_type: 'fixed',
+        include_vat: includeVat,
         notes: orderNotes,
         idempotency_key: idempotencyKey
       });
@@ -245,6 +249,7 @@ export function PosView() {
       setDiscountAmount(0);
       setOrderNotes('');
       setShowPaymentModal(false);
+      setIsMobileCartOpen(false);
       loadCatalog(); // Refresh available inventory levels
     } catch (err: any) {
       setErrorMessage(err.message || 'Payment processing failed.');
@@ -311,12 +316,229 @@ export function PosView() {
     c.phone?.includes(customerSearch)
   );
 
+  const renderCartPanel = (isMobileSheet: boolean) => (
+    <>
+      {/* Cart Header */}
+      <div className="p-4 border-b border-[#E5E0D8] flex items-center justify-between shrink-0">
+        <div>
+          <h3 className="font-sans text-lg font-semibold text-[#1A1A1A]">Curated Bag</h3>
+          <span className="text-xs text-[#716D66] font-mono tabular-nums">
+            {totalCartItems} Items Selected
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3">
+          {cart.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setCart([])}
+              className="text-xs text-red-600 hover:underline cursor-pointer"
+            >
+              Clear Bag
+            </button>
+          )}
+          {isMobileSheet && (
+            <button
+              type="button"
+              onClick={() => setIsMobileCartOpen(false)}
+              className="p-1.5 rounded-lg text-[#716D66] hover:text-[#1A1A1A] hover:bg-[#EFECE6] cursor-pointer"
+              aria-label="Close bag"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Customer Attachment Bar */}
+      <div className="px-4 py-2.5 bg-[#F9F8F6] border-b border-[#E5E0D8] flex items-center justify-between text-xs shrink-0">
+        {selectedCustomer ? (
+          <div className="flex items-center justify-between w-full">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-6 h-6 rounded-full bg-[#B89B65] text-white flex items-center justify-center text-[10px] font-semibold shrink-0">
+                {selectedCustomer.full_name.charAt(0)}
+              </div>
+              <div className="min-w-0">
+                <p className="font-medium text-[#1A1A1A] leading-tight truncate">{selectedCustomer.full_name}</p>
+                <p className="text-[10px] text-[#716D66] font-mono truncate">
+                  {selectedCustomer.loyalty_points} Loyalty Pts · {selectedCustomer.phone || 'VIP'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedCustomer(null)}
+              className="text-[#8C8275] hover:text-[#1A1A1A] p-1 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowCustomerModal(true)}
+            className="w-full flex items-center justify-center gap-2 py-1.5 text-xs text-[#59554F] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded border border-dashed border-[#D8D2C7] transition-colors cursor-pointer"
+          >
+            <User className="w-3.5 h-3.5" />
+            <span>Attach VIP Client Profile</span>
+          </button>
+        )}
+      </div>
+
+      {/* Cart Items List */}
+      <div className="flex-1 overflow-y-auto divide-y divide-[#F0EDE8] p-4">
+        {cart.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center text-[#716D66] py-10">
+            <ShoppingBag className="w-10 h-10 text-[#D8D2C7] stroke-[1.5] mb-2" />
+            <p className="text-sm font-sans text-[#1A1A1A]">Your shopping bag is empty</p>
+            <p className="text-xs text-[#8C8275] mt-1">Scan a barcode or click any item to add</p>
+          </div>
+        ) : (
+          cart.map(item => (
+            <div key={item.variant_id} className="py-3 flex items-start gap-3">
+              <div className="w-12 h-12 rounded bg-[#F5F2EB] overflow-hidden shrink-0 border border-[#E5E0D8]">
+                {item.image_url ? (
+                  <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-[#B89B65]">
+                    <ShoppingBag className="w-4 h-4" />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-2">
+                  <h5 className="text-xs font-semibold text-[#1A1A1A] truncate">{item.product_name}</h5>
+                  <span className="text-xs font-mono font-medium text-[#1A1A1A] tabular-nums shrink-0">
+                    {formatCurrency(item.unit_price * item.quantity)}
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#716D66] mt-0.5 truncate">{item.details}</p>
+
+                <div className="flex items-center justify-between mt-2">
+                  {/* Stepper */}
+                  <div className="flex items-center border border-[#E5E0D8] rounded bg-[#F9F8F6]">
+                    <button
+                      type="button"
+                      onClick={() => updateQuantity(item.variant_id, -1)}
+                      className="p-1 text-[#716D66] hover:text-[#1A1A1A] cursor-pointer"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <span className="px-2 text-xs font-mono font-medium tabular-nums">{item.quantity}</span>
+                    <button
+                      type="button"
+                      onClick={() => updateQuantity(item.variant_id, 1)}
+                      className="p-1 text-[#716D66] hover:text-[#1A1A1A] cursor-pointer"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => removeFromCart(item.variant_id)}
+                    className="text-[#8C8275] hover:text-red-600 p-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Cart Totals & Settlement */}
+      <div className="p-4 bg-[#F9F8F6] border-t border-[#E5E0D8] space-y-3 shrink-0">
+        {/* Discount Field */}
+        <div className="flex items-center gap-2">
+          <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[#E5E0D8] rounded text-xs">
+            <Tag className="w-3.5 h-3.5 text-[#8C8275] shrink-0" />
+            <input
+              type="number"
+              placeholder="Discount"
+              value={discountAmount || ''}
+              onChange={e => setDiscountAmount(Number(e.target.value))}
+              className="w-full text-xs font-mono focus:outline-none"
+            />
+          </div>
+          <select
+            value={discountType}
+            onChange={e => setDiscountType(e.target.value as any)}
+            className="bg-white border border-[#E5E0D8] rounded text-xs px-2 py-1.5 focus:outline-none"
+          >
+            <option value="fixed">ETB (Fixed)</option>
+            <option value="percentage">% (Rate)</option>
+          </select>
+        </div>
+
+        {/* Optional VAT Checkbox */}
+        <label className="flex items-center justify-between gap-2 px-2.5 py-2 bg-white border border-[#E5E0D8] rounded text-xs cursor-pointer select-none">
+          <div className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={includeVat}
+              onChange={e => setIncludeVat(e.target.checked)}
+              className="w-4 h-4 rounded border-[#D8D2C7] text-[#1C4E3D] focus:ring-0 cursor-pointer"
+            />
+            <span className="font-medium text-[#1A1A1A]">
+              Include VAT ({Math.round(taxRate * 100)}%)
+            </span>
+          </div>
+          <span className="font-mono tabular-nums text-[#59554F]">
+            {includeVat ? formatCurrency(taxAmount) : '0.00 ETB'}
+          </span>
+        </label>
+
+        {/* Breakdown */}
+        <div className="space-y-1.5 text-xs text-[#59554F] pt-2 border-t border-[#E5E0D8]">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <span className="font-mono tabular-nums font-medium text-[#1A1A1A]">{formatCurrency(subtotal)}</span>
+          </div>
+          {calculatedDiscount > 0 && (
+            <div className="flex justify-between text-emerald-700">
+              <span>Discount</span>
+              <span className="font-mono tabular-nums font-medium">-{formatCurrency(calculatedDiscount)}</span>
+            </div>
+          )}
+          <div className="flex justify-between">
+            <span>VAT ({Math.round(taxRate * 100)}%)</span>
+            <span className="font-mono tabular-nums font-medium text-[#1A1A1A]">
+              {includeVat ? formatCurrency(taxAmount) : '0.00 ETB'}
+            </span>
+          </div>
+          <div className="flex justify-between text-base font-sans font-bold text-[#1A1A1A] pt-2 border-t border-[#E5E0D8]">
+            <span>Total</span>
+            <span className="font-mono tabular-nums">{formatCurrency(grandTotal)}</span>
+          </div>
+        </div>
+
+        {/* Payment CTA Button */}
+        <button
+          type="button"
+          onClick={() => setShowPaymentModal(true)}
+          disabled={cart.length === 0}
+          className={`w-full py-3 px-4 rounded-lg font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            cart.length === 0
+              ? 'bg-[#E5E0D8] text-[#8C8275] cursor-not-allowed'
+              : 'bg-[#1A1A1A] text-[#F9F8F6] hover:bg-[#1C4E3D] shadow-sm'
+          }`}
+        >
+          <CreditCard className="w-4 h-4" />
+          <span className="font-mono tabular-nums">Process Payment ({formatCurrency(grandTotal)})</span>
+        </button>
+      </div>
+    </>
+  );
+
   return (
-    <div className="h-[calc(100vh-45px)] flex flex-col lg:flex-row overflow-hidden bg-[#F9F8F6]">
+    <div className="min-h-full lg:h-[calc(100vh-45px)] flex flex-col lg:flex-row overflow-x-hidden lg:overflow-hidden bg-[#F9F8F6]">
       {/* ============================================================== */}
       {/* LEFT SECTION: Catalog, Categories, Barcode Scan, Product Cards */}
       {/* ============================================================== */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden border-r border-[#E5E0D8]">
+      <div className="flex-1 flex flex-col min-w-0 lg:h-full lg:overflow-hidden lg:border-r border-[#E5E0D8]">
         {/* Top Controls Bar */}
         <div className="p-4 bg-white border-b border-[#E5E0D8] space-y-3 shrink-0">
           <div className="flex flex-col sm:flex-row gap-3">
@@ -393,7 +615,7 @@ export function PosView() {
         </div>
 
         {/* Product Cards Grid */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="flex-1 lg:overflow-y-auto p-3 sm:p-4 lg:p-6 pb-24 lg:pb-6">
           {isLoading ? (
             <div className="flex items-center justify-center h-48 text-xs text-[#716D66]">
               Loading luxury collection...
@@ -403,7 +625,7 @@ export function PosView() {
               No boutique items found matching criteria.
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4">
               {filteredProducts.map(product => {
                 const totalStock = product.variants?.reduce((sum, v) => sum + (v.stock_quantity || 0), 0) ?? 0;
                 const isOutOfStock = totalStock <= 0;
@@ -451,16 +673,16 @@ export function PosView() {
                       <h4 className="font-sans font-semibold text-sm text-[#1A1A1A] line-clamp-1 group-hover:text-[#B89B65] transition-colors mt-0.5">
                         {product.name}
                       </h4>
-                      <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#F0EDE8]">
-                        <span className="text-sm font-semibold text-[#1A1A1A] tabular-nums">
+                      <div className="flex items-center justify-between gap-1 mt-2 pt-2 border-t border-[#F0EDE8]">
+                        <span className="text-xs sm:text-sm font-mono font-semibold text-[#1A1A1A] tabular-nums truncate">
                           {formatCurrency(product.selling_price)}
                         </span>
-                        <span className="text-[11px] text-[#B89B65] font-medium">
+                        <span className="text-[10px] sm:text-[11px] text-[#1C4E3D] font-medium shrink-0">
                           {product.is_simple
-                            ? 'Instant Add'
+                            ? '+ Add'
                             : product.variants?.length > 1
-                            ? `${product.variants.length} Options`
-                            : 'Select'}
+                            ? `${product.variants.length} Opts`
+                            : '+ Add'}
                         </span>
                       </div>
                     </div>
@@ -473,179 +695,52 @@ export function PosView() {
       </div>
 
       {/* ============================================================== */}
-      {/* RIGHT SECTION: Cart, Customer, Discounts, Settlement Controls  */}
+      {/* DESKTOP RIGHT SECTION: Cart, Customer, Discounts, Settlement   */}
       {/* ============================================================== */}
-      <div className="w-full lg:w-96 xl:w-[420px] bg-white flex flex-col h-full border-t lg:border-t-0 shadow-xs shrink-0">
-        {/* Cart Header */}
-        <div className="p-4 border-b border-[#E5E0D8] flex items-center justify-between">
-          <div>
-            <h3 className="font-sans text-lg font-semibold text-[#1A1A1A]">Curated Bag</h3>
-            <span className="text-xs text-[#716D66]">{cart.reduce((a, b) => a + b.quantity, 0)} Items Selected</span>
-          </div>
-
-          {cart.length > 0 && (
-            <button
-              onClick={() => setCart([])}
-              className="text-xs text-red-600 hover:underline cursor-pointer"
-            >
-              Clear Bag
-            </button>
-          )}
-        </div>
-
-        {/* Customer Attachment Bar */}
-        <div className="px-4 py-2.5 bg-[#F9F8F6] border-b border-[#E5E0D8] flex items-center justify-between text-xs">
-          {selectedCustomer ? (
-            <div className="flex items-center justify-between w-full">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-full bg-[#B89B65] text-white flex items-center justify-center text-[10px] font-semibold">
-                  {selectedCustomer.full_name.charAt(0)}
-                </div>
-                <div>
-                  <p className="font-medium text-[#1A1A1A] leading-tight">{selectedCustomer.full_name}</p>
-                  <p className="text-[10px] text-[#716D66]">{selectedCustomer.loyalty_points} Loyalty Pts · {selectedCustomer.phone || 'VIP'}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedCustomer(null)}
-                className="text-[#8C8275] hover:text-[#1A1A1A] p-1 cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setShowCustomerModal(true)}
-              className="w-full flex items-center justify-center gap-2 py-1.5 text-xs text-[#59554F] hover:text-[#1A1A1A] hover:bg-[#EFECE6] rounded border border-dashed border-[#D8D2C7] transition-colors cursor-pointer"
-            >
-              <User className="w-3.5 h-3.5" />
-              <span>Attach VIP Client Profile</span>
-            </button>
-          )}
-        </div>
-
-        {/* Cart Items List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-[#F0EDE8] p-4">
-          {cart.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-center text-[#716D66] py-12">
-              <ShoppingBag className="w-10 h-10 text-[#D8D2C7] stroke-[1.5] mb-2" />
-              <p className="text-sm font-sans text-[#1A1A1A]">Your shopping bag is empty</p>
-              <p className="text-xs text-[#8C8275] mt-1">Scan a barcode or click any garment to add</p>
-            </div>
-          ) : (
-            cart.map(item => (
-              <div key={item.variant_id} className="py-3 flex items-start gap-3">
-                <div className="w-12 h-12 rounded bg-[#F5F2EB] overflow-hidden shrink-0 border border-[#E5E0D8]">
-                  {item.image_url ? (
-                    <img src={item.image_url} alt={item.product_name} className="w-full h-full object-cover" />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-[#B89B65]">
-                      <ShoppingBag className="w-4 h-4" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-start justify-between gap-2">
-                    <h5 className="text-xs font-semibold text-[#1A1A1A] truncate">{item.product_name}</h5>
-                    <span className="text-xs font-medium text-[#1A1A1A] tabular-nums shrink-0">
-                      {formatCurrency(item.unit_price * item.quantity)}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-[#716D66] mt-0.5">{item.details}</p>
-
-                  <div className="flex items-center justify-between mt-2">
-                    {/* Stepper */}
-                    <div className="flex items-center border border-[#E5E0D8] rounded bg-[#F9F8F6]">
-                      <button
-                        onClick={() => updateQuantity(item.variant_id, -1)}
-                        className="p-1 text-[#716D66] hover:text-[#1A1A1A] cursor-pointer"
-                      >
-                        <Minus className="w-3 h-3" />
-                      </button>
-                      <span className="px-2 text-xs font-medium tabular-nums">{item.quantity}</span>
-                      <button
-                        onClick={() => updateQuantity(item.variant_id, 1)}
-                        className="p-1 text-[#716D66] hover:text-[#1A1A1A] cursor-pointer"
-                      >
-                        <Plus className="w-3 h-3" />
-                      </button>
-                    </div>
-
-                    <button
-                      onClick={() => removeFromCart(item.variant_id)}
-                      className="text-[#8C8275] hover:text-red-600 p-1 cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        {/* Cart Totals & Settlement */}
-        <div className="p-4 bg-[#F9F8F6] border-t border-[#E5E0D8] space-y-3">
-          {/* Discount Field */}
-          <div className="flex items-center gap-2">
-            <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 bg-white border border-[#E5E0D8] rounded text-xs">
-              <Tag className="w-3.5 h-3.5 text-[#8C8275]" />
-              <input
-                type="number"
-                placeholder="Discount"
-                value={discountAmount || ''}
-                onChange={e => setDiscountAmount(Number(e.target.value))}
-                className="w-full text-xs focus:outline-none"
-              />
-            </div>
-            <select
-              value={discountType}
-              onChange={e => setDiscountType(e.target.value as any)}
-              className="bg-white border border-[#E5E0D8] rounded text-xs px-2 py-1.5 focus:outline-none"
-            >
-              <option value="fixed">ETB (Fixed)</option>
-              <option value="percentage">% (Rate)</option>
-            </select>
-          </div>
-
-          {/* Breakdown */}
-          <div className="space-y-1.5 text-xs text-[#59554F] pt-2 border-t border-[#E5E0D8]">
-            <div className="flex justify-between">
-              <span>Subtotal</span>
-              <span className="tabular-nums font-medium text-[#1A1A1A]">{formatCurrency(subtotal)}</span>
-            </div>
-            {calculatedDiscount > 0 && (
-              <div className="flex justify-between text-emerald-700">
-                <span>Discount</span>
-                <span className="tabular-nums font-medium">-{formatCurrency(calculatedDiscount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between">
-              <span>Tax (VAT {Math.round(taxRate * 100)}%)</span>
-              <span className="tabular-nums font-medium text-[#1A1A1A]">{formatCurrency(taxAmount)}</span>
-            </div>
-            <div className="flex justify-between text-base font-sans font-bold text-[#1A1A1A] pt-2 border-t border-[#E5E0D8]">
-              <span>Grand Total</span>
-              <span className="tabular-nums">{formatCurrency(grandTotal)}</span>
-            </div>
-          </div>
-
-          {/* Payment CTA Button */}
-          <button
-            onClick={() => setShowPaymentModal(true)}
-            disabled={cart.length === 0}
-            className={`w-full py-3 px-4 rounded-lg font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              cart.length === 0
-                ? 'bg-[#E5E0D8] text-[#8C8275] cursor-not-allowed'
-                : 'bg-[#1A1A1A] text-[#F9F8F6] hover:bg-[#B89B65] shadow-sm'
-            }`}
-          >
-            <CreditCard className="w-4 h-4" />
-            <span>Process Payment ({formatCurrency(grandTotal)})</span>
-          </button>
-        </div>
+      <div className="hidden lg:flex w-96 xl:w-[420px] bg-white flex-col h-full shadow-xs shrink-0">
+        {renderCartPanel(false)}
       </div>
+
+      {/* ============================================================== */}
+      {/* MOBILE FLOATING CART BUTTON + SLIDE-UP CART DRAWER             */}
+      {/* ============================================================== */}
+      <div className="lg:hidden fixed bottom-[4.75rem] left-3 right-3 sm:left-auto sm:right-4 sm:w-auto z-20 pointer-events-none">
+        <button
+          type="button"
+          onClick={() => setIsMobileCartOpen(true)}
+          className="pointer-events-auto w-full sm:w-auto flex items-center justify-between gap-4 px-4 py-3 bg-[#1C4E3D] hover:bg-[#143B2E] text-white rounded-full shadow-lg border border-white/10 transition-transform active:scale-[0.99] cursor-pointer"
+        >
+          <div className="flex items-center gap-2.5">
+            <div className="relative">
+              <ShoppingBag className="w-4 h-4" />
+              {totalCartItems > 0 && (
+                <span className="absolute -top-1.5 -right-2 min-w-[16px] h-4 px-1 bg-[#B89B65] text-white text-[10px] font-mono font-bold rounded-full flex items-center justify-center">
+                  {totalCartItems}
+                </span>
+              )}
+            </div>
+            <span className="text-xs font-semibold">
+              {totalCartItems === 0 ? 'View Bag (Empty)' : `Bag · ${totalCartItems} ${totalCartItems === 1 ? 'item' : 'items'}`}
+            </span>
+          </div>
+          <span className="text-xs font-mono font-bold tabular-nums">
+            {formatCurrency(grandTotal)}
+          </span>
+        </button>
+      </div>
+
+      {isMobileCartOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex flex-col justify-end bg-black/45 backdrop-blur-[1px]">
+          <div
+            className="flex-1"
+            onClick={() => setIsMobileCartOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="bg-white rounded-t-2xl max-h-[88vh] flex flex-col overflow-hidden shadow-2xl border-t border-[#E5E0D8]">
+            {renderCartPanel(true)}
+          </div>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* MODAL: Variant Selector (when a product has multiple sizes)    */}

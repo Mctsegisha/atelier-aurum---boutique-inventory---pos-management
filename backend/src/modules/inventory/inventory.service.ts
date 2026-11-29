@@ -9,19 +9,24 @@ export class InventoryService {
 
   public getInventory(user: AuthUser, query: any) {
     const isCashier = user.role === 'sales';
+    const wantGrouped = query.grouped !== 'false';
+    const lowStockOnly = query.lowStockOnly === 'true';
+
     const flatRows = this.repo.getAll({
-      lowStockOnly: query.lowStockOnly === 'true',
+      // When grouped, filter low-stock at the parent-product level so counts & badges match low_stock_count
+      lowStockOnly: wantGrouped ? false : lowStockOnly,
       search: query.search as string,
       categoryId: query.categoryId as string,
       status: query.status as string,
       isCashier
     });
 
-    if (query.grouped === 'false') {
+    if (!wantGrouped) {
       return flatRows;
     }
 
-    return this.groupInventoryRows(flatRows);
+    const grouped = this.groupInventoryRows(flatRows);
+    return lowStockOnly ? grouped.filter(p => p.status === 'low_stock') : grouped;
   }
 
   public groupInventoryRows(rows: any[]) {
@@ -80,7 +85,7 @@ export class InventoryService {
     }
 
     for (const parent of groupedMap.values()) {
-      parent.status = parent.quantity <= parent.min_threshold ? 'low_stock' : 'healthy';
+      parent.status = parent.product_status === 'active' && parent.quantity <= parent.min_threshold ? 'low_stock' : 'healthy';
       if (parent.batches.length > 1) {
         parent.batch_number = `${parent.batches.length} Batches`;
       }

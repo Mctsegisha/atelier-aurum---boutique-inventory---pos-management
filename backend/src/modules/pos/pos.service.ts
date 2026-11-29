@@ -75,7 +75,9 @@ export class PosService {
     }
 
     const taxableAmountCents = Math.max(0, subtotalCents - discountCents);
-    const taxCents = Math.round(taxableAmountCents * tax_rate);
+    const shouldIncludeVat = input.include_vat !== false;
+    const effectiveTaxRate = shouldIncludeVat ? tax_rate : 0;
+    const taxCents = shouldIncludeVat ? Math.round(taxableAmountCents * tax_rate) : 0;
     const grandTotalCents = taxableAmountCents + taxCents;
 
     const saleId = generateId('sale');
@@ -92,7 +94,7 @@ export class PosService {
         subtotalCents,
         discountCents,
         discountType: input.discount_type,
-        taxRate: tax_rate,
+        taxRate: effectiveTaxRate,
         taxCents,
         totalCents: grandTotalCents,
         paymentMethod: input.payment_method,
@@ -159,7 +161,12 @@ export class PosService {
       };
     });
 
-    auditService.log(cashierId, 'POS_CHECKOUT', 'SALE', saleId, { receiptNumber, total: grandTotalCents / 100 });
+    auditService.log(cashierId, 'POS_CHECKOUT', 'SALE', saleId, {
+      receiptNumber,
+      total: grandTotalCents / 100,
+      include_vat: shouldIncludeVat,
+      vat_amount: taxCents / 100
+    });
 
     return {
       message: 'Sale completed successfully.',
@@ -168,8 +175,10 @@ export class PosService {
         receipt_number: result.receiptNumber,
         subtotal: subtotalCents / 100,
         discount_amount: discountCents / 100,
-        tax_rate,
+        include_vat: shouldIncludeVat,
+        tax_rate: effectiveTaxRate,
         tax_amount: taxCents / 100,
+        vat_amount: taxCents / 100,
         total_amount: result.totalAmount,
         payment_method: input.payment_method,
         cashier_id: cashierId,

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { api } from '../api.ts';
 import { BusinessSettings } from '../types.ts';
+import { PageHeader } from '../components/common/PageHeader.tsx';
 import {
   Save,
   CheckCircle2,
@@ -217,25 +218,19 @@ export function SettingsView() {
 
   return (
     <div className="p-4 sm:p-6 space-y-5 sm:space-y-6 max-w-4xl">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-[#E5E0D8]">
-        <div>
-          <span className="text-xs uppercase tracking-widest text-[#B89B65] font-medium">
-            System Preferences
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-sans font-medium text-[#1A1A1A] mt-1">Store Configuration</h1>
-          <p className="text-xs text-[#716D66] mt-1">
-            Configure store identity, taxation, low-stock notifications, printed receipt templates, and data backups.
-          </p>
-        </div>
-
-        {saveSuccess && (
-          <div className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-md border border-emerald-200 self-start sm:self-auto">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>Configuration saved</span>
-          </div>
-        )}
-      </div>
+      <PageHeader
+        eyebrow="System Preferences"
+        title="Store Configuration"
+        subtitle="Configure store identity, taxation, low-stock notifications, printed receipt templates, and data backups."
+        actions={
+          saveSuccess ? (
+            <div className="flex items-center gap-1.5 text-xs text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-md border border-emerald-200">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Configuration saved</span>
+            </div>
+          ) : undefined
+        }
+      />
 
       {errorMsg && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center justify-between gap-3">

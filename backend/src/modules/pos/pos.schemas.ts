@@ -14,6 +14,7 @@ export const checkoutSchema = {
     payment_method: z.enum(['cash', 'card', 'transfer', 'mobile', 'telebirr']).default('card'),
     discount_amount: z.number().min(0).default(0),
     discount_type: z.enum(['fixed', 'percentage']).default('fixed'),
+    include_vat: z.boolean().optional().default(true),
     notes: z.string().max(500).optional().nullable(),
     idempotency_key: z.string().min(8).max(128).optional().nullable()
   })

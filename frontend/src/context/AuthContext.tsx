@@ -43,25 +43,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (credential: string, password: string, rememberMe = true) => {
-    setIsLoading(true);
-    try {
-      const res = await api.login(credential, password, rememberMe);
-      setStoredToken(res.token, rememberMe);
-      setUser(res.user);
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await api.login(credential, password, rememberMe);
+    setStoredToken(res.token, rememberMe);
+    setUser(res.user);
   };
 
   const quickSwitch = async (targetRole: Role) => {
-    setIsLoading(true);
-    try {
-      const res = await api.quickSwitch(targetRole);
-      setStoredToken(res.token);
-      setUser(res.user);
-    } finally {
-      setIsLoading(false);
-    }
+    const res = await api.quickSwitch(targetRole);
+    setStoredToken(res.token);
+    setUser(res.user);
   };
 
   const logout = () => {

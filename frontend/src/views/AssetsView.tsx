@@ -4,6 +4,7 @@ import { api } from '../api.ts';
 import { StoreAsset } from '../types.ts';
 import { formatCurrency } from '../lib/currency.ts';
 import { SkeletonTableRows } from '../components/common/SkeletonLoader.tsx';
+import { PageHeader } from '../components/common/PageHeader.tsx';
 import {
   Plus,
   Search,
@@ -197,26 +198,20 @@ export function AssetsView() {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 w-full space-y-5 sm:space-y-6 font-sans">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-gray-200">
-        <div>
-          <span className="text-[11px] uppercase tracking-wider text-[#B89B65] font-semibold">
-            Fixed Assets & Equipment Ledger
-          </span>
-          <h1 className="text-2xl font-bold text-gray-900 mt-0.5 tracking-tight">Asset Registration</h1>
-          <p className="text-xs text-gray-500 mt-0.5">
-            Register and track store equipment, POS hardware, fixtures, and physical assets.
-          </p>
-        </div>
-
-        <button
-          onClick={openCreateModal}
-          className="w-full sm:w-auto justify-center px-4 py-2 bg-[#234233] hover:bg-[#1A3327] text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          <span>Register Asset</span>
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Fixed Assets & Equipment Ledger"
+        title="Asset Registration"
+        subtitle="Register and track store equipment, POS hardware, display fixtures, and physical assets."
+        actions={
+          <button
+            onClick={openCreateModal}
+            className="w-full sm:w-auto justify-center px-4 py-2 bg-[#1C4E3D] hover:bg-[#143B2E] text-white rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Register Asset</span>
+          </button>
+        }
+      />
 
       {errorMsg && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center justify-between">

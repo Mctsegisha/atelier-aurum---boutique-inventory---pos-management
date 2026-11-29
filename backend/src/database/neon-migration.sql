@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS profiles (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_email ON profiles (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_username ON profiles (LOWER(username));
 
 -- 5. User Sessions
 CREATE TABLE IF NOT EXISTS user_sessions (
@@ -131,6 +133,8 @@ CREATE TABLE IF NOT EXISTS products (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_email ON profiles (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_username ON profiles (LOWER(username));
 CREATE INDEX IF NOT EXISTS idx_products_category_status ON products(category_id, status);
 CREATE INDEX IF NOT EXISTS idx_products_subcategory ON products(subcategory_id);
 CREATE INDEX IF NOT EXISTS idx_products_brand ON products(brand_id);
@@ -300,6 +304,7 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   received_date TIMESTAMPTZ,
   created_by_id TEXT NOT NULL REFERENCES profiles(id),
   notes TEXT,
+  email_sent INTEGER DEFAULT 0,
   email_sent_at TIMESTAMPTZ,
   email_recipient TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
@@ -383,6 +388,8 @@ CREATE TABLE IF NOT EXISTS cash_sessions (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_email ON profiles (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_username ON profiles (LOWER(username));
 CREATE INDEX IF NOT EXISTS idx_cash_sessions_status ON cash_sessions(status);
 CREATE INDEX IF NOT EXISTS idx_cash_sessions_opened_at ON cash_sessions(opened_at DESC);
 
@@ -450,6 +457,8 @@ CREATE TABLE IF NOT EXISTS store_assets (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_email ON profiles (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_username ON profiles (LOWER(username));
 CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
 CREATE INDEX IF NOT EXISTS idx_store_assets_status ON store_assets(status);
 
@@ -466,6 +475,8 @@ CREATE TABLE IF NOT EXISTS customer_requests (
   created_at TIMESTAMPTZ DEFAULT NOW(),
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_email ON profiles (LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_profiles_lower_username ON profiles (LOWER(username));
 CREATE INDEX IF NOT EXISTS idx_customer_requests_status ON customer_requests(status);
 
 -- ====================================================================
