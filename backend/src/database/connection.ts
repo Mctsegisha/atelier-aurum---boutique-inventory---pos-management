@@ -470,10 +470,24 @@ export function initDatabase(): void {
         ALTER TABLE products ADD COLUMN IF NOT EXISTS cost_price NUMERIC(10, 2);
         ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS email_sent_at TIMESTAMP WITH TIME ZONE;
         ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS email_recipient TEXT;
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS payment_terms TEXT DEFAULT 'cash';
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(12, 2) DEFAULT 0.0;
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS due_date DATE;
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS include_vat INTEGER DEFAULT 0;
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS vat_amount NUMERIC(12, 2) DEFAULT 0.0;
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS subtotal NUMERIC(12, 2) DEFAULT 0.0;
+        ALTER TABLE purchase_orders ADD COLUMN IF NOT EXISTS supplier_invoice_number TEXT;
         ALTER TABLE purchase_order_items ALTER COLUMN variant_id DROP NOT NULL;
         ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS item_name TEXT;
         ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS item_sku TEXT;
         ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS is_custom INTEGER DEFAULT 0;
+        ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS batch_number TEXT;
+        ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS expiry_date DATE;
+        ALTER TABLE purchase_order_items ADD COLUMN IF NOT EXISTS selling_price NUMERIC(10, 2) DEFAULT 0.0;
+        ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS tin TEXT;
+        ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS account_number TEXT;
+        ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS is_active INTEGER DEFAULT 1;
+        ALTER TABLE inventory ADD COLUMN IF NOT EXISTS batch_number TEXT;
       `);
       db.exec(`
         UPDATE product_variants SET cost_price = purchase_price WHERE cost_price IS NULL AND purchase_price IS NOT NULL;
@@ -504,6 +518,20 @@ export function initDatabase(): void {
       );
       CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
       CREATE INDEX IF NOT EXISTS idx_store_assets_status ON store_assets(status);
+
+      CREATE TABLE IF NOT EXISTS customer_requests (
+        id TEXT PRIMARY KEY,
+        item_name TEXT NOT NULL,
+        notes TEXT,
+        request_count INTEGER NOT NULL DEFAULT 1,
+        status TEXT NOT NULL DEFAULT 'pending',
+        requested_by_id TEXT,
+        resolved_by_id TEXT,
+        resolved_at TIMESTAMP WITH TIME ZONE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_customer_requests_status ON customer_requests(status);
     `);
   } catch (error) {
     logger.error('[Database Init Failed - Cannot connect to Neon PostgreSQL]', error);

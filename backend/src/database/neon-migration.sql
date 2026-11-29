@@ -93,6 +93,9 @@ CREATE TABLE IF NOT EXISTS suppliers (
   email TEXT,
   address TEXT,
   products_supplied TEXT,
+  tin TEXT,
+  account_number TEXT,
+  is_active INTEGER NOT NULL DEFAULT 1,
   balance_due NUMERIC(12, 2) DEFAULT 0.0,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -160,6 +163,8 @@ CREATE TABLE IF NOT EXISTS inventory (
   quantity INTEGER NOT NULL DEFAULT 0,
   location TEXT DEFAULT 'Main Storefront',
   min_threshold INTEGER DEFAULT 3,
+  batch_number TEXT,
+  expiry_date DATE,
   updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_inventory_variant ON inventory(variant_id);
@@ -282,8 +287,15 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
   id TEXT PRIMARY KEY,
   order_number TEXT UNIQUE NOT NULL,
   supplier_id TEXT NOT NULL REFERENCES suppliers(id),
-  status TEXT NOT NULL DEFAULT 'pending',
+  status TEXT NOT NULL DEFAULT 'ordered',
+  payment_terms TEXT NOT NULL DEFAULT 'cash',
+  subtotal NUMERIC(12, 2) DEFAULT 0.0,
+  include_vat INTEGER DEFAULT 0,
+  vat_amount NUMERIC(12, 2) DEFAULT 0.0,
   total_cost NUMERIC(12, 2) DEFAULT 0.0,
+  paid_amount NUMERIC(12, 2) DEFAULT 0.0,
+  due_date DATE,
+  supplier_invoice_number TEXT,
   expected_date DATE,
   received_date TIMESTAMPTZ,
   created_by_id TEXT NOT NULL REFERENCES profiles(id),
@@ -303,6 +315,9 @@ CREATE TABLE IF NOT EXISTS purchase_order_items (
   item_name TEXT,
   item_sku TEXT,
   is_custom INTEGER DEFAULT 0,
+  batch_number TEXT,
+  expiry_date DATE,
+  selling_price NUMERIC(10, 2) DEFAULT 0.0,
   quantity_ordered INTEGER NOT NULL,
   quantity_received INTEGER DEFAULT 0,
   unit_cost NUMERIC(10, 2) NOT NULL,
@@ -437,6 +452,21 @@ CREATE TABLE IF NOT EXISTS store_assets (
 );
 CREATE INDEX IF NOT EXISTS idx_store_assets_category ON store_assets(category);
 CREATE INDEX IF NOT EXISTS idx_store_assets_status ON store_assets(status);
+
+-- 28. Customer Requests (Walk-away demand)
+CREATE TABLE IF NOT EXISTS customer_requests (
+  id TEXT PRIMARY KEY,
+  item_name TEXT NOT NULL,
+  notes TEXT,
+  request_count INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending',
+  requested_by_id TEXT REFERENCES profiles(id),
+  resolved_by_id TEXT REFERENCES profiles(id),
+  resolved_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_customer_requests_status ON customer_requests(status);
 
 -- ====================================================================
 -- SEED DATA: Roles, Permissions, and Default Demo Profiles

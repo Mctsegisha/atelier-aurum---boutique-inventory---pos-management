@@ -323,12 +323,36 @@ export const api = {
   getSuppliers: () => request<Supplier[]>('/api/suppliers'),
   createSupplier: (data: Partial<Supplier>) =>
     request<Supplier>('/api/suppliers', { method: 'POST', body: JSON.stringify(data) }),
+  updateSupplier: (id: string, data: Partial<Supplier>) =>
+    request<Supplier>(`/api/suppliers/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  toggleSupplierActive: (id: string) =>
+    request<Supplier>(`/api/suppliers/${id}/toggle-active`, { method: 'PATCH' }),
+
+  getWhatToOrder: () =>
+    request<{ low_stock_products: any[]; customer_requests: any[] }>('/api/suppliers/what-to-order'),
+  getWhoIOwe: () =>
+    request<{ you_owe_total: number; past_due_total: number; suppliers: any[] }>('/api/suppliers/who-i-owe'),
+  createCustomerRequest: (data: { item_name: string; notes?: string }) =>
+    request<any>('/api/suppliers/customer-requests', { method: 'POST', body: JSON.stringify(data) }),
+  stockCustomerRequest: (id: string) =>
+    request<any>(`/api/suppliers/customer-requests/${id}/stock`, { method: 'POST' }),
+  dismissCustomerRequest: (id: string) =>
+    request<any>(`/api/suppliers/customer-requests/${id}/dismiss`, { method: 'POST' }),
+  quickCreateProduct: (data: { name: string; category_id?: string | null; selling_price: number; purchase_price?: number; min_stock_level?: number; sku?: string }) =>
+    request<{ product: Product; variant: any }>('/api/suppliers/quick-product', { method: 'POST', body: JSON.stringify(data) }),
 
   getPurchaseOrders: () => request<PurchaseOrder[]>('/api/suppliers/purchase-orders/all'),
   createPurchaseOrder: (data: any) =>
     request<any>('/api/suppliers/purchase-orders', { method: 'POST', body: JSON.stringify(data) }),
-  receivePurchaseOrder: (id: string) =>
-    request<any>(`/api/suppliers/purchase-orders/${id}/receive`, { method: 'POST' }),
+  receivePurchaseOrder: (id: string, data?: { items?: Array<{ id: string; quantity_received: number }> }) =>
+    request<any>(`/api/suppliers/purchase-orders/${id}/receive`, {
+      method: 'POST',
+      body: data ? JSON.stringify(data) : undefined
+    }),
+  cancelPurchaseOrder: (id: string) =>
+    request<any>(`/api/suppliers/purchase-orders/${id}/cancel`, { method: 'POST' }),
+  recordPoPayment: (id: string, data: { amount: number; notes?: string }) =>
+    request<any>(`/api/suppliers/purchase-orders/${id}/payment`, { method: 'POST', body: JSON.stringify(data) }),
   sendPurchaseOrderEmail: (id: string, data: { to_email: string; subject: string; message: string }) =>
     request<{ success: boolean; order_number: string; email_sent_at: string; email_recipient: string; mailto_url: string; message: string }>(
       `/api/suppliers/purchase-orders/${id}/send-email`,

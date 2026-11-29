@@ -1,7 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createAssetSchema, updateAssetSchema } from '../src/modules/assets/assets.schemas.js';
-import { createPoSchema, sendPoEmailSchema } from '../src/modules/suppliers/suppliers.schemas.js';
+import {
+  createPoSchema,
+  sendPoEmailSchema,
+  createSupplierSchema,
+  quickCreateProductSchema,
+  createCustomerRequestSchema,
+  recordPoPaymentSchema
+} from '../src/modules/suppliers/suppliers.schemas.js';
 import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema } from '../src/modules/settings/settings.schemas.js';
 
 describe('Asset Registration Validation Schemas', () => {
@@ -119,5 +126,66 @@ describe('Settings, Backup Export & Restore Schemas', () => {
     });
     assert.equal(parsed.business_name, 'Hirbit Collection');
     assert.equal(parsed.tax_rate, 0.15);
+  });
+});
+
+describe('Purchases Redesign, Supplier TIN/AC, Quick Product & Customer Requests', () => {
+  it('should validate createSupplierSchema with tin and account_number', () => {
+    const parsed = createSupplierSchema.body.parse({
+      company_name: 'Addis Textile Wholesalers',
+      phone: '+251911223344',
+      tin: '0045123890',
+      account_number: 'P-013',
+      contact_person: 'Abebe Kebede',
+      email: ''
+    });
+    assert.equal(parsed.company_name, 'Addis Textile Wholesalers');
+    assert.equal(parsed.tin, '0045123890');
+    assert.equal(parsed.account_number, 'P-013');
+  });
+
+  it('should validate credit PO with VAT, batch_number, expiry_date, selling_price, and buying_price', () => {
+    const parsed = createPoSchema.body.parse({
+      supplier_id: 's_1',
+      status: 'ordered',
+      payment_terms: 'credit',
+      paid_amount: 500,
+      due_date: '2026-12-15',
+      include_vat: true,
+      supplier_invoice_number: 'INV-900',
+      items: [
+        {
+          variant_id: 'v_1',
+          quantity_ordered: 10,
+          batch_number: 'BATCH-2026-A',
+          expiry_date: '2027-12-31',
+          selling_price: 450,
+          buying_price: 2500
+        }
+      ]
+    });
+    assert.equal(parsed.payment_terms, 'credit');
+    assert.equal(parsed.include_vat, true);
+    assert.equal(parsed.items[0].batch_number, 'BATCH-2026-A');
+    assert.equal(parsed.items[0].buying_price, 2500);
+  });
+
+  it('should validate quickCreateProductSchema, createCustomerRequestSchema, and recordPoPaymentSchema', () => {
+    const prod = quickCreateProductSchema.body.parse({
+      name: 'Silk Evening Scarf',
+      selling_price: 1200,
+      min_stock_level: 5
+    });
+    assert.equal(prod.name, 'Silk Evening Scarf');
+
+    const req = createCustomerRequestSchema.body.parse({
+      item_name: 'Oud Royale 100ml'
+    });
+    assert.equal(req.item_name, 'Oud Royale 100ml');
+
+    const pay = recordPoPaymentSchema.body.parse({
+      amount: 1000
+    });
+    assert.equal(pay.amount, 1000);
   });
 });

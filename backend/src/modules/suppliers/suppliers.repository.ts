@@ -2,15 +2,46 @@ import { db } from '../../database/connection.js';
 
 export class SuppliersRepository {
   public getAll() {
-    return db.prepare(`
-      SELECT s.*, (SELECT COUNT(*) FROM products p WHERE p.supplier_id = s.id) as product_count
+    const suppliers = db.prepare(`
+      SELECT
+        s.*,
+        COALESCE(s.is_active, 1) as is_active,
+        (SELECT COUNT(*) FROM products p WHERE p.supplier_id = s.id) as product_count,
+        COALESCE(po_stats.orders_count, 0) as orders_count,
+        COALESCE(po_stats.total_spent, 0) as total_spent,
+        COALESCE(po_stats.received_count, 0) as received_count,
+        COALESCE(po_stats.in_full_count, 0) as in_full_count
       FROM suppliers s
+      LEFT JOIN (
+        SELECT
+          po.supplier_id,
+          COUNT(CASE WHEN po.status != 'cancelled' THEN 1 END) as orders_count,
+          COALESCE(SUM(CASE WHEN po.status != 'cancelled' THEN po.total_cost ELSE 0 END), 0) as total_spent,
+          COUNT(CASE WHEN po.status IN ('received', 'partial') THEN 1 END) as received_count,
+          COUNT(CASE WHEN po.status = 'received' THEN 1 END) as in_full_count
+        FROM purchase_orders po
+        GROUP BY po.supplier_id
+      ) po_stats ON po_stats.supplier_id = s.id
       ORDER BY s.company_name ASC
-    `).all();
+    `).all() as any[];
+
+    return suppliers.map(s => {
+      const receivedCount = Number(s.received_count || 0);
+      const inFullCount = Number(s.in_full_count || 0);
+      const deliveredInFullPercent = receivedCount > 0 ? Math.round((inFullCount / receivedCount) * 1000) / 10 : 100;
+      return {
+        ...s,
+        is_active: Number(s.is_active ?? 1),
+        balance_due: Math.round(Number(s.balance_due || 0) * 100) / 100,
+        orders_count: Number(s.orders_count || 0),
+        total_spent: Math.round(Number(s.total_spent || 0) * 100) / 100,
+        delivered_in_full_percent: deliveredInFullPercent
+      };
+    });
   }
 
   public getById(id: string) {
-    return db.prepare('SELECT * FROM suppliers WHERE id = ?').get(id);
+    return db.prepare('SELECT *, COALESCE(is_active, 1) as is_active FROM suppliers WHERE id = ?').get(id) as any;
   }
 
   public create(data: {
@@ -21,10 +52,12 @@ export class SuppliersRepository {
     email?: string | null;
     address?: string | null;
     productsSupplied?: string | null;
+    tin?: string | null;
+    accountNumber?: string | null;
   }) {
     db.prepare(`
-      INSERT INTO suppliers (id, company_name, contact_person, phone, email, address, products_supplied, balance_due)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 0.0)
+      INSERT INTO suppliers (id, company_name, contact_person, phone, email, address, products_supplied, tin, account_number, is_active, balance_due)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0.0)
     `).run(
       data.id,
       data.companyName,
@@ -32,33 +65,61 @@ export class SuppliersRepository {
       data.phone || null,
       data.email || null,
       data.address || null,
-      data.productsSupplied || null
+      data.productsSupplied || null,
+      data.tin || null,
+      data.accountNumber || null
     );
-    return db.prepare('SELECT * FROM suppliers WHERE id = ?').get(data.id);
+    return this.getById(data.id);
   }
 
   public update(id: string, data: any) {
+    const existing = this.getById(id);
+    if (!existing) return undefined;
+
+    const nextActive = data.is_active !== undefined
+      ? (typeof data.is_active === 'boolean' ? (data.is_active ? 1 : 0) : Number(data.is_active))
+      : Number(existing.is_active ?? 1);
+
     db.prepare(`
       UPDATE suppliers SET
-        company_name = COALESCE(?, company_name),
-        contact_person = COALESCE(?, contact_person),
-        phone = COALESCE(?, phone),
-        email = COALESCE(?, email),
-        address = COALESCE(?, address),
-        products_supplied = COALESCE(?, products_supplied),
-        balance_due = COALESCE(?, balance_due)
+        company_name = ?,
+        contact_person = ?,
+        phone = ?,
+        email = ?,
+        address = ?,
+        products_supplied = ?,
+        tin = ?,
+        account_number = ?,
+        is_active = ?,
+        balance_due = ?
       WHERE id = ?
     `).run(
-      data.company_name || null,
-      data.contact_person || null,
-      data.phone || null,
-      data.email || null,
-      data.address || null,
-      data.products_supplied || null,
-      data.balance_due !== undefined ? Number(data.balance_due) : null,
+      data.company_name !== undefined ? data.company_name : existing.company_name,
+      data.contact_person !== undefined ? (data.contact_person || null) : existing.contact_person,
+      data.phone !== undefined ? (data.phone || null) : existing.phone,
+      data.email !== undefined ? (data.email || null) : existing.email,
+      data.address !== undefined ? (data.address || null) : existing.address,
+      data.products_supplied !== undefined ? (data.products_supplied || null) : existing.products_supplied,
+      data.tin !== undefined ? (data.tin || null) : existing.tin,
+      data.account_number !== undefined ? (data.account_number || null) : existing.account_number,
+      nextActive,
+      data.balance_due !== undefined ? Number(data.balance_due) : Number(existing.balance_due || 0),
       id
     );
-    return db.prepare('SELECT * FROM suppliers WHERE id = ?').get(id);
+    return this.getById(id);
+  }
+
+  public recalculateSupplierBalance(supplierId: string): void {
+    const row = db.prepare(`
+      SELECT COALESCE(SUM(GREATEST(0, total_cost - COALESCE(paid_amount, 0))), 0) as owed
+      FROM purchase_orders
+      WHERE supplier_id = ?
+        AND payment_terms = 'credit'
+        AND status != 'cancelled'
+    `).get(supplierId) as any;
+
+    const owed = Math.round(Number(row?.owed || 0) * 100) / 100;
+    db.prepare('UPDATE suppliers SET balance_due = ? WHERE id = ?').run(owed, supplierId);
   }
 
   public getAllPurchaseOrders() {
@@ -87,17 +148,35 @@ export class SuppliersRepository {
 
     return orders.map(o => ({
       ...o,
+      status: o.status === 'pending' ? 'ordered' : o.status,
+      total_cost: Number(o.total_cost || 0),
+      subtotal: Number(o.subtotal ?? o.total_cost ?? 0),
+      vat_amount: Number(o.vat_amount || 0),
+      paid_amount: Number(o.paid_amount || 0),
+      include_vat: Number(o.include_vat || 0),
+      payment_terms: o.payment_terms || 'cash',
       items: itemsByPo.get(o.id) || []
     }));
   }
 
   public getPurchaseOrderById(id: string) {
-    return db.prepare(`
+    const po = db.prepare(`
       SELECT po.*, s.company_name as supplier_name, s.email as supplier_email
       FROM purchase_orders po
       LEFT JOIN suppliers s ON po.supplier_id = s.id
       WHERE po.id = ?
     `).get(id) as any;
+    if (!po) return undefined;
+    return {
+      ...po,
+      status: po.status === 'pending' ? 'ordered' : po.status,
+      total_cost: Number(po.total_cost || 0),
+      subtotal: Number(po.subtotal ?? po.total_cost ?? 0),
+      vat_amount: Number(po.vat_amount || 0),
+      paid_amount: Number(po.paid_amount || 0),
+      include_vat: Number(po.include_vat || 0),
+      payment_terms: po.payment_terms || 'cash'
+    };
   }
 
   public getPurchaseOrderItems(poId: string) {
@@ -119,6 +198,147 @@ export class SuppliersRepository {
     return this.getPurchaseOrderById(poId);
   }
 
+  public getWhatToOrder() {
+    const lowStockRows = db.prepare(`
+      SELECT
+        p.id as product_id,
+        p.name as product_name,
+        COALESCE(p.min_stock_level, 5) as low_stock_limit,
+        COALESCE(p.selling_price, 0) as selling_price,
+        COALESCE(p.purchase_price, 0) as purchase_price,
+        COALESCE(SUM(inv.quantity), 0) as on_hand,
+        MIN(pv.id) as default_variant_id,
+        MIN(pv.sku) as sku
+      FROM products p
+      LEFT JOIN product_variants pv ON pv.product_id = p.id
+      LEFT JOIN inventory inv ON inv.variant_id = pv.id
+      WHERE p.status = 'active'
+      GROUP BY p.id, p.name, p.min_stock_level, p.selling_price, p.purchase_price
+      HAVING COALESCE(SUM(inv.quantity), 0) <= COALESCE(p.min_stock_level, 5)
+      ORDER BY COALESCE(SUM(inv.quantity), 0) ASC, p.name ASC
+    `).all() as any[];
+
+    const low_stock_products = lowStockRows.map(r => {
+      const onHand = Number(r.on_hand || 0);
+      const limit = Math.max(1, Number(r.low_stock_limit || 5));
+      const suggestedOrder = Math.max(1, limit * 2 - onHand);
+      return {
+        product_id: r.product_id,
+        product_name: r.product_name,
+        default_variant_id: r.default_variant_id,
+        sku: r.sku,
+        on_hand: onHand,
+        low_stock_limit: limit,
+        suggested_order: suggestedOrder,
+        selling_price: Number(r.selling_price || 0),
+        purchase_price: Number(r.purchase_price || 0)
+      };
+    });
+
+    const customer_requests = db.prepare(`
+      SELECT * FROM customer_requests
+      WHERE status = 'pending'
+      ORDER BY request_count DESC, created_at DESC
+    `).all() as any[];
+
+    return {
+      low_stock_products,
+      customer_requests: customer_requests.map(cr => ({
+        ...cr,
+        request_count: Number(cr.request_count || 1)
+      }))
+    };
+  }
+
+  public getWhoIOwe() {
+    const rows = db.prepare(`
+      SELECT
+        s.id as supplier_id,
+        s.company_name as supplier_name,
+        COUNT(po.id) as purchases_count,
+        COALESCE(SUM(po.total_cost), 0) as billed,
+        COALESCE(SUM(COALESCE(po.paid_amount, 0)), 0) as paid,
+        COALESCE(SUM(GREATEST(0, po.total_cost - COALESCE(po.paid_amount, 0))), 0) as still_owed,
+        COALESCE(SUM(
+          CASE
+            WHEN po.due_date IS NOT NULL AND po.due_date < CURRENT_DATE
+            THEN GREATEST(0, po.total_cost - COALESCE(po.paid_amount, 0))
+            ELSE 0
+          END
+        ), 0) as overdue_amount,
+        MIN(
+          CASE
+            WHEN GREATEST(0, po.total_cost - COALESCE(po.paid_amount, 0)) > 0
+            THEN po.due_date
+            ELSE NULL
+          END
+        ) as earliest_due_date
+      FROM purchase_orders po
+      JOIN suppliers s ON po.supplier_id = s.id
+      WHERE po.payment_terms = 'credit'
+        AND po.status != 'cancelled'
+      GROUP BY s.id, s.company_name
+      HAVING COALESCE(SUM(GREATEST(0, po.total_cost - COALESCE(po.paid_amount, 0))), 0) > 0
+      ORDER BY overdue_amount DESC, still_owed DESC
+    `).all() as any[];
+
+    const suppliers = rows.map(r => ({
+      supplier_id: r.supplier_id,
+      supplier_name: r.supplier_name,
+      purchases_count: Number(r.purchases_count || 0),
+      billed: Math.round(Number(r.billed || 0) * 100) / 100,
+      paid: Math.round(Number(r.paid || 0) * 100) / 100,
+      still_owed: Math.round(Number(r.still_owed || 0) * 100) / 100,
+      overdue_amount: Math.round(Number(r.overdue_amount || 0) * 100) / 100,
+      earliest_due_date: r.earliest_due_date || null
+    }));
+
+    const you_owe_total = Math.round(suppliers.reduce((sum, s) => sum + s.still_owed, 0) * 100) / 100;
+    const past_due_total = Math.round(suppliers.reduce((sum, s) => sum + s.overdue_amount, 0) * 100) / 100;
+
+    return {
+      you_owe_total,
+      past_due_total,
+      suppliers
+    };
+  }
+
+  public createOrIncrementCustomerRequest(id: string, itemName: string, notes: string | null, userId: string) {
+    const existing = db.prepare(`
+      SELECT * FROM customer_requests
+      WHERE LOWER(item_name) = LOWER(?) AND status = 'pending'
+      LIMIT 1
+    `).get(itemName.trim()) as any;
+
+    if (existing) {
+      db.prepare(`
+        UPDATE customer_requests
+        SET request_count = request_count + 1,
+            notes = COALESCE(?, notes),
+            updated_at = NOW()
+        WHERE id = ?
+      `).run(notes || null, existing.id);
+      return db.prepare('SELECT * FROM customer_requests WHERE id = ?').get(existing.id);
+    }
+
+    db.prepare(`
+      INSERT INTO customer_requests (id, item_name, notes, request_count, status, requested_by_id)
+      VALUES (?, ?, ?, 1, 'pending', ?)
+    `).run(id, itemName.trim(), notes || null, userId);
+    return db.prepare('SELECT * FROM customer_requests WHERE id = ?').get(id);
+  }
+
+  public resolveCustomerRequest(id: string, status: 'stocked' | 'dismissed', userId: string) {
+    const existing = db.prepare('SELECT * FROM customer_requests WHERE id = ?').get(id) as any;
+    if (!existing) return undefined;
+    db.prepare(`
+      UPDATE customer_requests
+      SET status = ?, resolved_by_id = ?, resolved_at = NOW(), updated_at = NOW()
+      WHERE id = ?
+    `).run(status, userId, id);
+    return db.prepare('SELECT * FROM customer_requests WHERE id = ?').get(id);
+  }
+
   public executeTransaction<T>(fn: () => T): T {
     const tx = db.transaction(fn);
     return tx();
@@ -126,4 +346,3 @@ export class SuppliersRepository {
 }
 
 export const suppliersRepository = new SuppliersRepository();
-

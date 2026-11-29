@@ -350,8 +350,14 @@ export interface Supplier {
   email?: string;
   address?: string;
   products_supplied?: string;
+  tin?: string | null;
+  account_number?: string | null;
+  is_active?: number;
   balance_due: number;
   product_count?: number;
+  orders_count?: number;
+  total_spent?: number;
+  delivered_in_full_percent?: number;
   created_at: string;
 }
 
@@ -366,6 +372,9 @@ export interface PurchaseOrderItem {
   variant_sku?: string | null;
   size?: string | null;
   color?: string | null;
+  batch_number?: string | null;
+  expiry_date?: string | null;
+  selling_price?: number;
   quantity_ordered: number;
   quantity_received: number;
   unit_cost: number;
@@ -378,8 +387,15 @@ export interface PurchaseOrder {
   supplier_id: string;
   supplier_name?: string;
   supplier_email?: string;
-  status: 'draft' | 'pending' | 'received' | 'cancelled';
+  status: 'draft' | 'ordered' | 'pending' | 'partial' | 'received' | 'cancelled';
+  payment_terms?: 'cash' | 'credit';
+  subtotal?: number;
+  include_vat?: number;
+  vat_amount?: number;
   total_cost: number;
+  paid_amount?: number;
+  due_date?: string | null;
+  supplier_invoice_number?: string | null;
   expected_date?: string;
   received_date?: string;
   email_sent_at?: string | null;
@@ -389,6 +405,38 @@ export interface PurchaseOrder {
   items?: PurchaseOrderItem[];
   notes?: string;
   created_at: string;
+}
+
+export interface LowStockOrderSuggestion {
+  product_id: string;
+  product_name: string;
+  default_variant_id?: string | null;
+  sku?: string | null;
+  on_hand: number;
+  low_stock_limit: number;
+  suggested_order: number;
+  selling_price: number;
+  purchase_price: number;
+}
+
+export interface CustomerRequestItem {
+  id: string;
+  item_name: string;
+  notes?: string | null;
+  request_count: number;
+  status: 'pending' | 'stocked' | 'dismissed';
+  created_at: string;
+}
+
+export interface SupplierPayableRow {
+  supplier_id: string;
+  supplier_name: string;
+  purchases_count: number;
+  billed: number;
+  paid: number;
+  still_owed: number;
+  overdue_amount: number;
+  earliest_due_date?: string | null;
 }
 
 export interface StoreAsset {
