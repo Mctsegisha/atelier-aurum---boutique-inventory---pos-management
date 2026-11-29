@@ -7,7 +7,9 @@ import { PageHeader } from '../components/common/PageHeader.tsx';
 import {
   ETHIOPIAN_PAYMENT_DIRECTORY,
   DirectoryPaymentChannel,
-  formatChannelKindLabel
+  formatChannelKindLabel,
+  getChannelNumberLabel,
+  usesMerchantNumber
 } from '../lib/paymentChannelsDirectory.ts';
 import {
   Save,
@@ -70,6 +72,9 @@ export function SettingsView() {
   // Payment Channels state
   const [paymentChannels, setPaymentChannels] = useState<PaymentChannel[]>([]);
   const [channelSearch, setChannelSearch] = useState<string>('');
+  const [expandedDirectoryCode, setExpandedDirectoryCode] = useState<string | null>(null);
+  const [directoryNumberInput, setDirectoryNumberInput] = useState<string>('');
+  const [directoryInlineError, setDirectoryInlineError] = useState<string | null>(null);
   const [manualChannelName, setManualChannelName] = useState<string>('');
   const [manualChannelKind, setManualChannelKind] = useState<'bank_account' | 'mobile_wallet' | 'card' | 'other'>('bank_account');
   const [manualChannelAccount, setManualChannelAccount] = useState<string>('');
@@ -248,23 +253,49 @@ export function SettingsView() {
       )
     : 0;
 
-  const handleAddDirectoryChannel = async (entry: DirectoryPaymentChannel) => {
+  const handleOpenDirectoryRow = (entry: DirectoryPaymentChannel) => {
+    setExpandedDirectoryCode(entry.code);
+    setDirectoryNumberInput('');
+    setDirectoryInlineError(null);
+  };
+
+  const handleCancelDirectoryRow = () => {
+    setExpandedDirectoryCode(null);
+    setDirectoryNumberInput('');
+    setDirectoryInlineError(null);
+  };
+
+  const handleSubmitDirectoryChannel = async (e: React.FormEvent, entry: DirectoryPaymentChannel) => {
+    e.preventDefault();
     if (role !== 'admin') return;
+
+    const trimmedNumber = directoryNumberInput.trim();
+    const fieldLabel = getChannelNumberLabel(entry.code);
+    if (!trimmedNumber) {
+      setDirectoryInlineError(`Please enter the ${fieldLabel.toLowerCase()} for ${entry.name}.`);
+      return;
+    }
+
     setIsSavingChannel(true);
     setChannelFeedback(null);
+    setDirectoryInlineError(null);
     setErrorMsg(null);
     try {
       await api.createPaymentChannel({
         code: entry.code,
         name: entry.name,
+        short_name: entry.provider,
         kind: entry.kind,
         provider: entry.provider,
+        account_number: trimmedNumber,
+        account_or_merchant_number: trimmedNumber,
         ask_reference: true
       });
-      setChannelFeedback(`Added "${entry.name}" to active POS payment channels.`);
+      setChannelFeedback(`Added "${entry.name}" (${fieldLabel}: ${trimmedNumber}) to active POS payment channels.`);
+      handleCancelDirectoryRow();
       await loadPaymentChannels();
     } catch (err: any) {
-      setErrorMsg(err.message || `Failed to add ${entry.name}`);
+      setDirectoryInlineError(err.message || `Failed to add ${entry.name}`);
     } finally {
       setIsSavingChannel(false);
     }
@@ -637,7 +668,7 @@ export function SettingsView() {
                       {ch.provider && ch.provider !== ch.name ? ` · ${ch.provider}` : ''}
                       {ch.account_number && (
                         <span className="ml-2 font-mono tabular-nums text-[#1A1A1A]">
-                          #{ch.account_number}
+                          {usesMerchantNumber(ch.code) ? 'Merchant #' : 'Account #'} {ch.account_number}
                         </span>
                       )}
                     </p>
@@ -683,13 +714,13 @@ export function SettingsView() {
             )}
           </div>
 
-          {/* Ethiopian Bank & Mobile Wallet Directory */}
+          {/* Add an Ethiopian bank or wallet */}
           <div className="space-y-3 pt-2 border-t border-[#E5E0D8]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <h4 className="font-semibold text-[#1A1A1A]">Ethiopian Bank &amp; Mobile Wallet Directory</h4>
+                <h4 className="font-semibold text-[#1A1A1A]">Add an Ethiopian bank or wallet</h4>
                 <p className="text-[11px] text-[#716D66]">
-                  Quick-add any supported Ethiopian mobile wallet or bank account.
+                  Click Add to enter your merchant or account number and enable it at POS checkout.
                 </p>
               </div>
               <div className="relative w-full sm:w-64">
@@ -704,36 +735,95 @@ export function SettingsView() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto pr-1">
+            <div className="divide-y divide-[#E5E0D8] border border-[#E5E0D8] rounded-xl overflow-hidden max-h-96 overflow-y-auto bg-[#FAF9F7]">
               {filteredDirectory.map(entry => {
-                const alreadyAdded =
-                  activeChannelCodes.has(entry.code.toLowerCase()) ||
-                  activeChannels.some(c => c.name.toLowerCase() === entry.name.toLowerCase());
+                const matchedActive = activeChannels.find(
+                  c =>
+                    (c.code || '').toLowerCase() === entry.code.toLowerCase() ||
+                    c.name.toLowerCase() === entry.name.toLowerCase()
+                );
+                const alreadyAdded = Boolean(matchedActive);
+                const isExpanded = expandedDirectoryCode === entry.code;
+                const numberLabel = getChannelNumberLabel(entry.code);
+
                 return (
-                  <div
-                    key={entry.code}
-                    className="p-2.5 rounded-lg border border-[#E5E0D8] bg-[#FAF9F7] flex items-center justify-between gap-2"
-                  >
-                    <div className="min-w-0">
-                      <p className="font-medium text-[#1A1A1A] truncate">{entry.name}</p>
-                      <p className="text-[10px] text-[#716D66] truncate">
-                        {formatChannelKindLabel(entry.kind)} · {entry.provider}
-                      </p>
+                  <div key={entry.code} className="bg-white transition-colors">
+                    <div className="px-4 py-3 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-[#1A1A1A] truncate">{entry.name}</p>
+                        <p className="text-[11px] text-[#716D66] truncate">
+                          {formatChannelKindLabel(entry.kind)} · {entry.provider}
+                        </p>
+                      </div>
+
+                      {alreadyAdded && !isExpanded ? (
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium">
+                            Already added
+                          </span>
+                          {!matchedActive?.account_number && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenDirectoryRow(entry)}
+                              className="px-2.5 py-1 rounded-md bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] text-[#1C4E3D] text-[11px] font-medium cursor-pointer"
+                            >
+                              Add number
+                            </button>
+                          )}
+                        </div>
+                      ) : isExpanded ? (
+                        <button
+                          type="button"
+                          onClick={handleCancelDirectoryRow}
+                          className="px-3 py-1 rounded-md bg-white border border-[#E5E0D8] hover:border-[#1A1A1A] text-[#59554F] text-[11px] font-medium cursor-pointer shrink-0"
+                        >
+                          Cancel
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isSavingChannel}
+                          onClick={() => handleOpenDirectoryRow(entry)}
+                          className="px-3 py-1 rounded-md bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] hover:bg-[#EAF3EE] text-[#1C4E3D] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add</span>
+                        </button>
+                      )}
                     </div>
-                    {alreadyAdded ? (
-                      <span className="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-medium shrink-0">
-                        Already added
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={isSavingChannel}
-                        onClick={() => handleAddDirectoryChannel(entry)}
-                        className="px-2.5 py-1 rounded-md bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] hover:bg-[#EAF3EE] text-[#1C4E3D] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-50"
+
+                    {isExpanded && (
+                      <form
+                        onSubmit={e => handleSubmitDirectoryChannel(e, entry)}
+                        className="px-4 pb-3.5 pt-2 bg-[#FAF9F7] border-t border-[#F0EDE8] space-y-2"
                       >
-                        <Plus className="w-3 h-3" />
-                        <span>Add</span>
-                      </button>
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                          <div className="flex-1">
+                            <label className="sr-only">{numberLabel}</label>
+                            <input
+                              type="text"
+                              autoFocus
+                              placeholder={numberLabel}
+                              value={directoryNumberInput}
+                              onChange={e => {
+                                setDirectoryNumberInput(e.target.value);
+                                if (directoryInlineError) setDirectoryInlineError(null);
+                              }}
+                              className="w-full px-3 py-2 bg-white border border-[#E5E0D8] rounded-lg text-xs font-mono tabular-nums focus:outline-none focus:border-[#1C4E3D]"
+                            />
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={isSavingChannel}
+                            className="w-full sm:w-auto justify-center px-4 py-2 bg-[#1C4E3D] hover:bg-[#143B2E] text-white rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                          >
+                            <span>{isSavingChannel ? 'Saving...' : `Add ${entry.provider}`}</span>
+                          </button>
+                        </div>
+                        {directoryInlineError && (
+                          <p className="text-[11px] text-red-600">{directoryInlineError}</p>
+                        )}
+                      </form>
                     )}
                   </div>
                 );

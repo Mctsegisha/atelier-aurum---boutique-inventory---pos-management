@@ -44,6 +44,15 @@ export const ETHIOPIAN_PAYMENT_DIRECTORY: readonly DirectoryPaymentChannel[] = [
   { code: 'dbe', name: 'Development Bank of Ethiopia', kind: 'bank_account', provider: 'DBE' }
 ] as const;
 
+export function usesMerchantNumber(code?: string | null): boolean {
+  const normalized = (code || '').toLowerCase();
+  return normalized === 'telebirr' || normalized === 'mpesa_ethiopia';
+}
+
+export function getChannelNumberLabel(code?: string | null): 'Merchant number' | 'Account number' {
+  return usesMerchantNumber(code) ? 'Merchant number' : 'Account number';
+}
+
 export function formatChannelKindLabel(kind: string): string {
   switch (kind) {
     case 'cash_drawer':

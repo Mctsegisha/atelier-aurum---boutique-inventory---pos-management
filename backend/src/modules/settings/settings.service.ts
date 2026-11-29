@@ -53,23 +53,26 @@ export class SettingsService {
     body: {
       code?: string;
       name: string;
+      short_name?: string | null;
       kind: string;
       provider?: string | null;
       account_number?: string | null;
+      account_or_merchant_number?: string | null;
       ask_reference?: boolean | number;
     }
   ) {
     const slug = body.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
     const code = (body.code && body.code.trim()) || `${slug}_${Date.now().toString().slice(-4)}`;
     const askRef = typeof body.ask_reference === 'boolean' ? (body.ask_reference ? 1 : 0) : Number(body.ask_reference || 0);
+    const resolvedAccountOrMerchant = (body.account_or_merchant_number ?? body.account_number)?.trim() || null;
 
     const channel = this.repo.createOrReactivatePaymentChannel({
       id: generateId('ch'),
       code,
       name: body.name.trim(),
       kind: body.kind,
-      provider: body.provider?.trim() || null,
-      account_number: body.account_number?.trim() || null,
+      provider: body.provider?.trim() || body.short_name?.trim() || null,
+      account_number: resolvedAccountOrMerchant,
       ask_reference: askRef
     });
 

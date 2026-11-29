@@ -252,14 +252,28 @@ describe('Staff & Roles Access Control Schemas', () => {
 describe('Payment Channels & POS Reference Capture Schemas', () => {
   it('should validate createPaymentChannelSchema for directory and manual channels', () => {
     const dirChannel = createPaymentChannelSchema.body.parse({
-      code: 'cbe',
-      name: 'Commercial Bank of Ethiopia',
-      kind: 'bank_account',
-      provider: 'CBE',
+      code: 'telebirr',
+      name: 'Telebirr',
+      short_name: 'Telebirr',
+      kind: 'mobile_wallet',
+      provider: 'Telebirr',
+      account_or_merchant_number: '774411',
       ask_reference: true
     });
-    assert.equal(dirChannel.name, 'Commercial Bank of Ethiopia');
-    assert.equal(dirChannel.kind, 'bank_account');
+    assert.equal(dirChannel.name, 'Telebirr');
+    assert.equal(dirChannel.account_or_merchant_number, '774411');
+
+    const bankChannel = createPaymentChannelSchema.body.parse({
+      code: 'abyssinia',
+      name: 'Bank of Abyssinia',
+      short_name: 'Abyssinia',
+      kind: 'bank_account',
+      provider: 'Abyssinia',
+      account_or_merchant_number: '1234567890',
+      ask_reference: true
+    });
+    assert.equal(bankChannel.short_name, 'Abyssinia');
+    assert.equal(bankChannel.account_or_merchant_number, '1234567890');
 
     const manualChannel = createPaymentChannelSchema.body.parse({
       name: 'Sample CBE account',

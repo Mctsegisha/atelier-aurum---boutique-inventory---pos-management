@@ -4,7 +4,7 @@ import { useStoreSettings } from '../context/StoreSettingsContext.tsx';
 import { api } from '../api.ts';
 import { Product, Variant, Customer, PaymentChannel } from '../types.ts';
 import { formatCurrency } from '../lib/currency.ts';
-import { formatChannelKindLabel } from '../lib/paymentChannelsDirectory.ts';
+import { formatChannelKindLabel, usesMerchantNumber } from '../lib/paymentChannelsDirectory.ts';
 import {
   Search,
   Barcode,
@@ -1031,7 +1031,9 @@ export function PosView() {
                           <span className="text-[10px] text-[#716D66] block mt-0.5 truncate">
                             {formatChannelKindLabel(ch.kind)}
                             {ch.account_number ? (
-                              <span className="font-mono tabular-nums"> · {ch.account_number}</span>
+                              <span className="font-mono tabular-nums block text-[#1A1A1A]">
+                                {usesMerchantNumber(ch.code) ? 'Merchant' : 'Account'} #{ch.account_number}
+                              </span>
                             ) : null}
                           </span>
                         </div>

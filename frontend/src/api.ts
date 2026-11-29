@@ -431,9 +431,11 @@ export const api = {
   createPaymentChannel: (data: {
     code?: string;
     name: string;
+    short_name?: string | null;
     kind: string;
     provider?: string | null;
     account_number?: string | null;
+    account_or_merchant_number?: string | null;
     ask_reference?: boolean;
   }) =>
     request<any>('/api/settings/payment-channels', {
