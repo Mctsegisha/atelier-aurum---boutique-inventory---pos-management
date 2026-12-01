@@ -13,6 +13,7 @@ import {
   computeMarginPercent,
   getInclusivePeriodDays,
   formatHourLabel12h,
+  getCanonicalActiveSaleFilter,
   getCanonicalNetLineSql,
   computeReplenishmentMetrics,
   computeCanonicalLineRefund
@@ -450,5 +451,14 @@ describe('POS Cash Session Guardrail, Refunds & Replenishment Formulas', () => {
       lead_time_days: 10
     });
     assert.equal(supplier.lead_time_days, 10);
+  });
+
+  it('should expose unified canonical active-sale filter across Sales History and Reports (Sales & P&L)', () => {
+    const activeFilter = getCanonicalActiveSaleFilter('s');
+    const netLineSql = getCanonicalNetLineSql('s', 'si', 'pv', 'p');
+    assert.equal(netLineSql.validSaleFilter, activeFilter);
+    assert.match(activeFilter, /NOT IN \('cancelled', 'voided', 'refunded'\)/);
+    assert.match(activeFilter, /refunded_amount/);
+    assert.match(activeFilter, /refund_items/);
   });
 });

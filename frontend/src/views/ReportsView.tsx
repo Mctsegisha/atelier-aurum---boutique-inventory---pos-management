@@ -147,7 +147,11 @@ export function ReportsView() {
     const rows: string[][] = [];
 
     if (activeTab === 'sales' && salesReport) {
+      const activeSalesCount =
+        salesReport.kpis.total_sales ??
+        salesReport.breakdown_table.reduce((sum, r) => sum + Number(r.sales_count || 0), 0);
       rows.push(['METRIC', 'VALUE']);
+      rows.push(['Total Sales (Active, Net of Refunds)', String(activeSalesCount)]);
       rows.push(['Total Revenue (ETB)', fmtExportNum(salesReport.kpis.total_revenue)]);
       rows.push(['Total Gross Profit (ETB)', fmtExportNum(salesReport.kpis.total_gross_profit)]);
       rows.push(['Avg Daily Sales (ETB)', fmtExportNum(salesReport.kpis.avg_daily_sales)]);
@@ -543,6 +547,11 @@ export function ReportsView() {
                   <span className="text-xs text-gray-500 font-sans block leading-tight font-medium">Total Revenue</span>
                   <span className="text-2xl font-bold text-gray-900 font-mono tabular-nums leading-tight mt-2 block tracking-tight">
                     {formatCurrency(salesReport.kpis.total_revenue)}
+                  </span>
+                  <span className="text-[11px] text-gray-400 font-sans mt-1 block">
+                    {salesReport.kpis.total_sales ??
+                      salesReport.breakdown_table.reduce((sum, r) => sum + Number(r.sales_count || 0), 0)}{' '}
+                    sales, net of refunds
                   </span>
                 </div>
 

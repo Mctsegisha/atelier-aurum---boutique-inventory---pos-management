@@ -111,7 +111,7 @@ export class ReportsRepository {
     const { netQtyExpr, netRevenueExpr, netCostExpr, validSaleFilter } = getCanonicalNetLineSql('s', 'si', 'pv', 'p');
     const localTsExpr = `(s.created_at AT TIME ZONE '${STORE_TIMEZONE}')`;
 
-    // 1. KPI Totals (VAT-exclusive net sales revenue & net COGS)
+    // 1. KPI Totals (VAT-exclusive net sales revenue, net COGS, and canonical active sale count)
     const kpiSql = `
       SELECT
         COALESCE(SUM(${netRevenueExpr}), 0)::numeric(14,2) as total_revenue,
@@ -119,7 +119,7 @@ export class ReportsRepository {
         COUNT(DISTINCT s.id) as total_transactions,
         COALESCE(SUM(${netQtyExpr}), 0) as total_units_sold
       FROM sales s
-      JOIN sale_items si ON si.sale_id = s.id
+      LEFT JOIN sale_items si ON si.sale_id = s.id
       LEFT JOIN product_variants pv ON si.variant_id = pv.id
       LEFT JOIN products p ON pv.product_id = p.id
       WHERE ${dateClause.sql}
@@ -154,7 +154,7 @@ export class ReportsRepository {
         COALESCE(SUM(${netRevenueExpr}), 0)::numeric(14,2) as revenue,
         COALESCE(SUM(${netCostExpr}), 0)::numeric(14,2) as cost
       FROM sales s
-      JOIN sale_items si ON si.sale_id = s.id
+      LEFT JOIN sale_items si ON si.sale_id = s.id
       LEFT JOIN product_variants pv ON si.variant_id = pv.id
       LEFT JOIN products p ON pv.product_id = p.id
       WHERE ${dateClause.sql}
@@ -329,7 +329,7 @@ export class ReportsRepository {
         COUNT(DISTINCT s.id) as sales_count,
         COALESCE(SUM(${netRevenueExpr}), 0)::numeric(14,2) as revenue
       FROM sales s
-      JOIN sale_items si ON si.sale_id = s.id
+      LEFT JOIN sale_items si ON si.sale_id = s.id
       LEFT JOIN product_variants pv ON si.variant_id = pv.id
       LEFT JOIN products p ON pv.product_id = p.id
       WHERE ${dateClause.sql}
@@ -360,7 +360,9 @@ export class ReportsRepository {
         total_revenue: totalRevenue,
         total_gross_profit: totalGrossProfit,
         avg_daily_sales: avgDailySales,
-        inclusive_days: inclusiveDays
+        inclusive_days: inclusiveDays,
+        total_sales: totalTransactions,
+        total_units_sold: totalUnitsSold
       },
       grouped_bars: groupedBars,
       breakdown_table: breakdownTable,
@@ -894,14 +896,15 @@ export class ReportsRepository {
   }
 
   public getSalesSummary(dateClause: DateFilterClause, cashierId?: string) {
+    const { validSaleFilter } = getCanonicalNetLineSql('s');
     let sql = `
       SELECT
-        COUNT(CASE WHEN s.payment_status IS NULL OR s.payment_status NOT IN ('voided', 'cancelled', 'refunded') THEN 1 END) as total_transactions,
-        COALESCE(SUM(CASE WHEN s.payment_status IS NULL OR s.payment_status NOT IN ('voided', 'cancelled', 'refunded') THEN s.total_amount ELSE 0 END), 0)::numeric(14,2) as total_revenue,
-        COALESCE(SUM(CASE WHEN s.payment_status IS NULL OR s.payment_status NOT IN ('voided', 'cancelled', 'refunded') THEN s.subtotal ELSE 0 END), 0)::numeric(14,2) as gross_sales,
-        COALESCE(SUM(CASE WHEN s.payment_status IS NULL OR s.payment_status NOT IN ('voided', 'cancelled', 'refunded') THEN s.discount_amount ELSE 0 END), 0)::numeric(14,2) as total_discounts,
-        COALESCE(SUM(CASE WHEN s.payment_status IS NULL OR s.payment_status NOT IN ('voided', 'cancelled', 'refunded') THEN s.tax_amount ELSE 0 END), 0)::numeric(14,2) as total_tax,
-        COALESCE(SUM(CASE WHEN s.payment_status = 'partial_refund' THEN s.refunded_amount ELSE 0 END), 0)::numeric(14,2) as total_refunds
+        COUNT(CASE WHEN ${validSaleFilter} THEN 1 END) as total_transactions,
+        COALESCE(SUM(CASE WHEN ${validSaleFilter} THEN s.total_amount ELSE 0 END), 0)::numeric(14,2) as total_revenue,
+        COALESCE(SUM(CASE WHEN ${validSaleFilter} THEN s.subtotal ELSE 0 END), 0)::numeric(14,2) as gross_sales,
+        COALESCE(SUM(CASE WHEN ${validSaleFilter} THEN s.discount_amount ELSE 0 END), 0)::numeric(14,2) as total_discounts,
+        COALESCE(SUM(CASE WHEN ${validSaleFilter} THEN s.tax_amount ELSE 0 END), 0)::numeric(14,2) as total_tax,
+        COALESCE(SUM(CASE WHEN ${validSaleFilter} AND s.payment_status = 'partial_refund' THEN s.refunded_amount ELSE 0 END), 0)::numeric(14,2) as total_refunds
       FROM sales s
       WHERE ${dateClause.sql}
     `;

@@ -85,6 +85,7 @@ export class SalesRepository {
       WITH filtered_sales AS (
         SELECT
           s.*,
+          CASE WHEN ${validSaleFilter} THEN 1 ELSE 0 END as is_active_sale,
           u.full_name as cashier_name,
           c.full_name as customer_name,
           c.phone as customer_phone
@@ -98,15 +99,15 @@ export class SalesRepository {
           s.id as sale_id,
           COALESCE(SUM(si.quantity), 0) as original_items_sold,
           COALESCE(SUM(${returnedQtyPerItem}), 0) as refunded_items_qty,
-          CASE WHEN ${validSaleFilter} THEN COALESCE(SUM(${netQtyExpr}), 0) ELSE 0 END as net_items_sold,
+          CASE WHEN s.is_active_sale = 1 THEN COALESCE(SUM(${netQtyExpr}), 0) ELSE 0 END as net_items_sold,
           COALESCE(SUM(ROUND((si.quantity * ${unitCostAtSale})::numeric, 2)), 0)::numeric(14,2) as original_cogs,
-          CASE WHEN ${validSaleFilter} THEN COALESCE(SUM(${netCostExpr}), 0)::numeric(14,2) ELSE 0::numeric(14,2) END as net_cogs,
-          CASE WHEN ${validSaleFilter} THEN COALESCE(SUM(${netRevenueExpr}), 0)::numeric(14,2) ELSE 0::numeric(14,2) END as net_revenue
+          CASE WHEN s.is_active_sale = 1 THEN COALESCE(SUM(${netCostExpr}), 0)::numeric(14,2) ELSE 0::numeric(14,2) END as net_cogs,
+          CASE WHEN s.is_active_sale = 1 THEN COALESCE(SUM(${netRevenueExpr}), 0)::numeric(14,2) ELSE 0::numeric(14,2) END as net_revenue
         FROM filtered_sales s
         LEFT JOIN sale_items si ON si.sale_id = s.id
         LEFT JOIN product_variants pv ON si.variant_id = pv.id
         LEFT JOIN products p ON pv.product_id = p.id
-        GROUP BY s.id, s.payment_status, s.subtotal, s.discount_amount, s.tax_rate, s.tax_amount, s.total_amount, s.refunded_amount
+        GROUP BY s.id, s.is_active_sale, s.payment_status, s.subtotal, s.discount_amount, s.tax_rate, s.tax_amount, s.total_amount, s.refunded_amount
       ),
       sale_refund_vat AS (
         SELECT
@@ -141,11 +142,11 @@ export class SalesRepository {
         ROUND((COALESCE(slm.net_revenue, 0) - COALESCE(slm.net_cogs, 0))::numeric, 2) as net_profit,
         COALESCE(srv.refunded_vat_amount, 0)::numeric(14,2) as refunded_vat_amount,
         CASE
-          WHEN fs.payment_status IN ('refunded', 'cancelled', 'voided') THEN 0::numeric(14,2)
+          WHEN fs.is_active_sale = 0 THEN 0::numeric(14,2)
           ELSE ROUND(GREATEST(0, COALESCE(fs.tax_amount, 0) - COALESCE(srv.refunded_vat_amount, 0))::numeric, 2)
         END as net_vat_amount,
         CASE
-          WHEN fs.payment_status IN ('refunded', 'cancelled', 'voided') THEN 0::numeric(14,2)
+          WHEN fs.is_active_sale = 0 THEN 0::numeric(14,2)
           ELSE ROUND(GREATEST(0, COALESCE(fs.total_amount, 0) - COALESCE(fs.refunded_amount, 0))::numeric, 2)
         END as net_total_amount
       FROM filtered_sales fs
@@ -187,22 +188,28 @@ export class SalesRepository {
     const sql = `
       ${cteSql}
       SELECT
-        COUNT(CASE WHEN fs.payment_status IS NULL OR fs.payment_status NOT IN ('refunded', 'cancelled', 'voided') THEN 1 END) as total_sales,
-        COALESCE(SUM(CASE WHEN fs.payment_status IS NULL OR fs.payment_status NOT IN ('refunded', 'cancelled', 'voided') THEN COALESCE(slm.net_revenue, 0) ELSE 0 END), 0)::numeric(14,2) as revenue,
-        COALESCE(SUM(CASE WHEN fs.payment_status IS NULL OR fs.payment_status NOT IN ('refunded', 'cancelled', 'voided') THEN COALESCE(slm.net_items_sold, 0) ELSE 0 END), 0) as items_sold,
-        COALESCE(SUM(CASE WHEN fs.payment_status IS NULL OR fs.payment_status NOT IN ('refunded', 'cancelled', 'voided') THEN COALESCE(slm.net_cogs, 0) ELSE 0 END), 0)::numeric(14,2) as total_cogs
+        COUNT(CASE WHEN fs.is_active_sale = 1 THEN 1 END) as total_sales,
+        COUNT(*) as total_records,
+        COUNT(CASE WHEN fs.is_active_sale = 0 THEN 1 END) as refunded_sales,
+        COALESCE(SUM(CASE WHEN fs.is_active_sale = 1 THEN COALESCE(slm.net_revenue, 0) ELSE 0 END), 0)::numeric(14,2) as revenue,
+        COALESCE(SUM(CASE WHEN fs.is_active_sale = 1 THEN COALESCE(slm.net_items_sold, 0) ELSE 0 END), 0) as items_sold,
+        COALESCE(SUM(CASE WHEN fs.is_active_sale = 1 THEN COALESCE(slm.net_cogs, 0) ELSE 0 END), 0)::numeric(14,2) as total_cogs
       FROM filtered_sales fs
       LEFT JOIN sale_line_metrics slm ON slm.sale_id = fs.id
     `;
 
     const row = db.prepare(sql).get(...params) as any;
     const totalSales = Number(row?.total_sales || 0);
+    const totalRecords = Number(row?.total_records || 0);
+    const refundedSales = Number(row?.refunded_sales || 0);
     const revenue = roundCurrency(row?.revenue);
     const itemsSold = Number(row?.items_sold || 0);
     const avgTransaction = totalSales > 0 ? roundCurrency(revenue / totalSales) : 0;
 
     return {
       total_sales: totalSales,
+      total_records: totalRecords,
+      refunded_sales: refundedSales,
       revenue,
       items_sold: itemsSold,
       avg_transaction: avgTransaction
@@ -271,10 +278,16 @@ export class SalesRepository {
       ORDER BY r.created_at DESC
     `).all(id) as any[];
 
-    const isFullyRefunded = sale.payment_status === 'refunded' || sale.payment_status === 'cancelled' || sale.payment_status === 'voided';
     const originalItemsSold = normalizedItems.reduce((sum, it) => sum + it.quantity, 0);
     const refundedItemsQty = normalizedItems.reduce((sum, it) => sum + it.refunded_quantity, 0);
-    const netItemsSold = isFullyRefunded ? 0 : normalizedItems.reduce((sum, it) => sum + it.net_quantity, 0);
+    const netRemainingFromItems = normalizedItems.reduce((sum, it) => sum + it.net_quantity, 0);
+    const isFullyRefunded =
+      sale.payment_status === 'refunded' ||
+      sale.payment_status === 'cancelled' ||
+      sale.payment_status === 'voided' ||
+      (Number(sale.total_amount || 0) > 0 && Number(sale.refunded_amount || 0) >= Number(sale.total_amount) - 0.01) ||
+      (originalItemsSold > 0 && netRemainingFromItems <= 0);
+    const netItemsSold = isFullyRefunded ? 0 : netRemainingFromItems;
     const originalNetRevenue = roundCurrency(Math.max(0, Number(sale.subtotal || 0) - Number(sale.discount_amount || 0)));
     const netRevenue = isFullyRefunded ? 0 : roundCurrency(normalizedItems.reduce((sum, it) => sum + it.net_revenue, 0));
     const originalCogs = roundCurrency(normalizedItems.reduce((sum, it) => sum + it.quantity * it.unit_cost_at_sale, 0));

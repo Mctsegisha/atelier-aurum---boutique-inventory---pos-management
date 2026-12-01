@@ -369,6 +369,8 @@ export interface Sale {
 
 export interface SalesLedgerKpis {
   total_sales: number;
+  total_records?: number;
+  refunded_sales?: number;
   revenue: number;
   items_sold: number;
   avg_transaction: number;
@@ -649,6 +651,8 @@ export interface SalesReportResponse {
     total_gross_profit: number;
     avg_daily_sales: number;
     inclusive_days?: number;
+    total_sales?: number;
+    total_units_sold?: number;
   };
   grouped_bars: SalesReportGroupedBar[];
   breakdown_table: SalesReportBreakdownRow[];

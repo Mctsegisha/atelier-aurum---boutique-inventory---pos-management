@@ -1,4 +1,5 @@
 import { db } from '../../database/connection.js';
+import { getCanonicalActiveSaleFilter } from '../reports/reports.helpers.js';
 
 export interface CashSessionRow {
   id: string;
@@ -101,7 +102,7 @@ export class CashSessionsRepository {
         WHERE (
           ${sessionId ? '(s.cash_session_id = ? OR (s.cash_session_id IS NULL AND s.created_at >= ?))' : 's.created_at >= ?'}
         )
-          AND (s.payment_status IS NULL OR s.payment_status NOT IN ('voided', 'cancelled', 'refunded'))
+          AND ${getCanonicalActiveSaleFilter('s')}
       `).get(...(sessionId ? [sessionId, openedAt] : [openedAt]));
 
       return {

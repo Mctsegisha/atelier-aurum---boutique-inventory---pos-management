@@ -311,7 +311,7 @@ export const api = {
   },
 
   getSalesLedger: (params?: { period?: string; startDate?: string; endDate?: string; cashierId?: string; paymentMethod?: string; status?: string; search?: string; limit?: number }) => {
-    return request<{ sales: Sale[]; kpis: { total_sales: number; revenue: number; items_sold: number; avg_transaction: number } }>(
+    return request<{ sales: Sale[]; kpis: SalesLedgerKpis }>(
       `/api/sales${buildQueryString({ ...params, includeSummary: '1' })}`
     );
   },

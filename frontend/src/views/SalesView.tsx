@@ -302,7 +302,11 @@ export function SalesView() {
           <p className="text-2xl font-bold text-[#1A1A1A] font-mono tabular-nums mt-2 tracking-tight">
             {kpis.total_sales.toLocaleString()}
           </p>
-          <span className="text-[11px] text-[#8C8275] block mt-0.5">Active sales in filter</span>
+          <span className="text-[11px] text-[#8C8275] block mt-0.5">
+            {kpis.refunded_sales
+              ? `${kpis.total_sales} active · ${kpis.refunded_sales} refunded (${kpis.total_records} total)`
+              : 'Active sales in filter'}
+          </span>
         </div>
 
         <div className="p-4 sm:p-5 bg-white border border-[#E5E0D8] rounded-xl shadow-2xs">

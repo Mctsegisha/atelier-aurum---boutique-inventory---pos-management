@@ -79,6 +79,31 @@ export function formatHourLabel12h(hour24: number): string {
 }
 
 /**
+ * Canonical SQL predicate defining an "active" (non-voided, non-cancelled, non-fully-refunded) sale.
+ * Shared across Sales History, Financial Analytics > Sales, Financial Analytics > P&L,
+ * Channels, Dashboard, and Cash Sessions so every Total Sales count and Avg denominator matches identically.
+ */
+export function getCanonicalActiveSaleFilter(saleAlias = 's'): string {
+  return `(
+    (${saleAlias}.payment_status IS NULL OR ${saleAlias}.payment_status NOT IN ('cancelled', 'voided', 'refunded'))
+    AND NOT (
+      COALESCE(${saleAlias}.total_amount, 0) > 0
+      AND COALESCE(${saleAlias}.refunded_amount, 0) >= (${saleAlias}.total_amount - 0.01)
+    )
+    AND NOT (
+      EXISTS (SELECT 1 FROM sale_items si_act WHERE si_act.sale_id = ${saleAlias}.id)
+      AND (
+        SELECT COALESCE(SUM(GREATEST(0, si_act.quantity - COALESCE((
+          SELECT SUM(ri_act.quantity) FROM refund_items ri_act WHERE ri_act.sale_item_id = si_act.id
+        ), 0))), 0)
+        FROM sale_items si_act
+        WHERE si_act.sale_id = ${saleAlias}.id
+      ) <= 0
+    )
+  )`;
+}
+
+/**
  * Canonical SQL expressions (PostgreSQL NUMERIC(14, 2)) for VAT-exclusive net revenue & net COGS
  * per sale_item row, accounting for sale-level discounts and full/partial refunds.
  */
@@ -133,7 +158,7 @@ export function getCanonicalNetLineSql(
   const unitCostExpr = `COALESCE(NULLIF(${itemAlias}.cost_price, 0), ${variantAlias}.purchase_price, ${productAlias}.purchase_price, 0)`;
   const netCostExpr = `ROUND((${netQtyExpr} * ${unitCostExpr})::numeric, 2)`;
 
-  const validSaleFilter = `(${saleAlias}.payment_status IS NULL OR ${saleAlias}.payment_status NOT IN ('cancelled', 'voided', 'refunded'))`;
+  const validSaleFilter = getCanonicalActiveSaleFilter(saleAlias);
 
   return {
     netQtyExpr,
