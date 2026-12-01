@@ -65,41 +65,47 @@ describe('Dashboard Query Schema & Validation', () => {
 });
 
 describe('Reports Repository Date Clause Builder', () => {
-  it('should build proper clause for day / today', () => {
+  it('should build proper store-timezone clause for day / today', () => {
     const clauseDay = reportsRepository.buildDateClause('day');
-    assert.ok(clauseDay.sql.includes('CURRENT_DATE'));
+    assert.ok(clauseDay.sql.includes("AT TIME ZONE 'Africa/Addis_Ababa'"));
+    assert.ok(clauseDay.sql.includes('CURRENT_TIMESTAMP'));
     assert.equal(clauseDay.params.length, 0);
 
     const clauseToday = reportsRepository.buildDateClause('today');
-    assert.ok(clauseToday.sql.includes('CURRENT_DATE'));
+    assert.ok(clauseToday.sql.includes("AT TIME ZONE 'Africa/Addis_Ababa'"));
+    assert.ok(clauseToday.sql.includes('CURRENT_TIMESTAMP'));
   });
 
   it('should build proper clause for week / 7d', () => {
     const clauseWeek = reportsRepository.buildDateClause('week');
-    assert.ok(clauseWeek.sql.includes("INTERVAL '6 days'") || clauseWeek.sql.includes("INTERVAL '7 days'"));
+    assert.ok(clauseWeek.sql.includes("INTERVAL '6 days'"));
 
     const clause7d = reportsRepository.buildDateClause('7d');
-    assert.ok(clause7d.sql.includes("INTERVAL '6 days'") || clause7d.sql.includes("INTERVAL '7 days'"));
+    assert.ok(clause7d.sql.includes("INTERVAL '6 days'"));
   });
 
   it('should build proper clause for month', () => {
     const clauseMonth = reportsRepository.buildDateClause('month');
     assert.ok(clauseMonth.sql.includes('YYYY-MM'));
+    assert.ok(clauseMonth.sql.includes("AT TIME ZONE 'Africa/Addis_Ababa'"));
   });
 
   it('should build parameterized clause for custom start and end date boundaries', () => {
     const clause = reportsRepository.buildDateClause('custom', '2026-11-01', '2026-11-15');
-    assert.ok(clause.sql.includes('>= ?') && clause.sql.includes('<= ?'));
+    assert.ok(clause.sql.includes('>= ?::date') && clause.sql.includes('<= ?::date'));
+    assert.ok(clause.sql.includes("AT TIME ZONE 'Africa/Addis_Ababa'"));
     assert.equal(clause.params.length, 2);
-    assert.equal(clause.params[0], '2026-11-01 00:00:00');
-    assert.equal(clause.params[1], '2026-11-15 23:59:59');
+    assert.equal(clause.params[0], '2026-11-01');
+    assert.equal(clause.params[1], '2026-11-15');
   });
 
   it('should handle single start date or end date cleanly', () => {
     const startOnly = reportsRepository.buildDateClause('custom', '2026-11-01');
-    assert.equal(startOnly.params[0], '2026-11-01 00:00:00');
+    assert.ok(startOnly.sql.includes('>= ?::date'));
+    assert.equal(startOnly.params[0], '2026-11-01');
 
     const endOnly = reportsRepository.buildDateClause('custom', undefined, '2026-11-15');
-    assert.equal(endOnly.params[0], '2026-11-15 23:59:59');
+    assert.ok(endOnly.sql.includes('<= ?::date'));
+    assert.equal(endOnly.params[0], '2026-11-15');
   });
 });

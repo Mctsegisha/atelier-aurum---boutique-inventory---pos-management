@@ -494,7 +494,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data)
     }),
-  getWastageReport: (params?: { atRiskDays?: number }) => {
+  getWastageReport: (params?: { atRiskDays?: number; period?: string; startDate?: string; endDate?: string }) => {
     return request<WastageReportResponse>(`/api/reports/wastage${buildQueryString(params)}`);
   },
 

@@ -5,6 +5,13 @@ import { createPoSchema, sendPoEmailSchema, createSupplierSchema, quickCreatePro
 import { checkoutSchema } from '../src/modules/pos/pos.schemas.js';
 import { createUserSchema, updateUserSchema, resetPasswordSchema } from '../src/modules/users/users.schemas.js';
 import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema, createPaymentChannelSchema } from '../src/modules/settings/settings.schemas.js';
+import {
+  roundCurrency,
+  computeMarginPercent,
+  getInclusivePeriodDays,
+  formatHourLabel12h,
+  getCanonicalNetLineSql
+} from '../src/modules/reports/reports.helpers.js';
 
 describe('Asset Registration Validation Schemas', () => {
   it('should validate a complete asset registration payload', () => {
@@ -294,5 +301,50 @@ describe('Payment Channels & POS Reference Capture Schemas', () => {
     });
     assert.equal(checkout.payment_channel_id, 'ch_cbe');
     assert.equal(checkout.payment_reference, 'FT261130ABC123');
+  });
+});
+
+describe('Financial Reporting Canonical Helpers', () => {
+  it('should round currency values cleanly to 2 decimal places', () => {
+    assert.equal(roundCurrency(108.004), 108);
+    assert.equal(roundCurrency(108.005), 108.01);
+    assert.equal(roundCurrency('54.326'), 54.33);
+    assert.equal(roundCurrency(null), 0);
+  });
+
+  it('should compute margin percentages accurately and return 0 when revenue <= 0', () => {
+    assert.equal(computeMarginPercent(50, 100), 50);
+    assert.equal(computeMarginPercent(36.75, 108), 34);
+    assert.equal(computeMarginPercent(-10, 0), 0);
+    assert.equal(computeMarginPercent(25, -5), 0);
+  });
+
+  it('should compute inclusive period days across presets and custom ranges in Africa/Addis_Ababa', () => {
+    const fixedNow = new Date('2026-12-02T10:00:00Z');
+    assert.equal(getInclusivePeriodDays('today', undefined, undefined, fixedNow), 1);
+    assert.equal(getInclusivePeriodDays('yesterday', undefined, undefined, fixedNow), 1);
+    assert.equal(getInclusivePeriodDays('7d', undefined, undefined, fixedNow), 7);
+    assert.equal(getInclusivePeriodDays('30d', undefined, undefined, fixedNow), 30);
+    assert.equal(getInclusivePeriodDays('month', undefined, undefined, fixedNow), 2);
+    assert.equal(getInclusivePeriodDays('custom', '2026-11-20', '2026-11-26', fixedNow), 7);
+  });
+
+  it('should format all 24 hours in 12-hour store labels', () => {
+    assert.equal(formatHourLabel12h(0), '12 AM');
+    assert.equal(formatHourLabel12h(9), '9 AM');
+    assert.equal(formatHourLabel12h(12), '12 PM');
+    assert.equal(formatHourLabel12h(15), '3 PM');
+    assert.equal(formatHourLabel12h(23), '11 PM');
+  });
+
+  it('should produce VAT-exclusive canonical line SQL expressions and status exclusions', () => {
+    const sql = getCanonicalNetLineSql('s', 'si', 'pv', 'p');
+    assert.match(sql.netRevenueExpr, /si\.total/);
+    assert.match(sql.netRevenueExpr, /discount_amount/);
+    assert.match(sql.netRevenueExpr, /refund_items/);
+    assert.match(sql.netCostExpr, /cost_price/);
+    assert.match(sql.validSaleFilter, /'cancelled'/);
+    assert.match(sql.validSaleFilter, /'voided'/);
+    assert.match(sql.validSaleFilter, /'refunded'/);
   });
 });

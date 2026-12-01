@@ -75,7 +75,10 @@ export class ReportsController {
   public getWastageReport = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const atRiskDays = req.query.atRiskDays ? parseInt(req.query.atRiskDays as string, 10) : 30;
-      const data = this.service.getWastageReport(atRiskDays);
+      const period = (req.query.period as string) || '30d';
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+      const data = this.service.getWastageReport(atRiskDays, period, startDate, endDate);
       res.json(data);
     } catch (err) {
       next(err);

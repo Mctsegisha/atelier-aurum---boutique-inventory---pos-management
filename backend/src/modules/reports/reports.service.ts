@@ -12,7 +12,7 @@ export class ReportsService {
   // ==========================================
   public getSalesReport(period: string, groupBy: 'day' | 'week' | 'month' = 'day', startDate?: string, endDate?: string) {
     const dateClause = this.repo.buildDateClause(period, startDate, endDate, 's');
-    return this.repo.getSalesReportData(dateClause, groupBy);
+    return this.repo.getSalesReportData(dateClause, groupBy, period, startDate, endDate);
   }
 
   // ==========================================
@@ -69,8 +69,8 @@ export class ReportsService {
   // ==========================================
   // TAB 6: WASTAGE REPORT
   // ==========================================
-  public getWastageReport(atRiskDays = 30) {
-    return this.repo.getWastageReportData(atRiskDays);
+  public getWastageReport(atRiskDays = 30, period = '30d', startDate?: string, endDate?: string) {
+    return this.repo.getWastageReportData(atRiskDays, period, startDate, endDate);
   }
 
   // ==========================================

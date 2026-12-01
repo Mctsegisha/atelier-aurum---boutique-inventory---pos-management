@@ -120,7 +120,12 @@ export function ReportsView() {
           break;
         }
         case 'wastage': {
-          const res = await api.getWastageReport({ atRiskDays });
+          const res = await api.getWastageReport({
+            atRiskDays,
+            period: periodParam,
+            startDate,
+            endDate
+          });
           setWastageReport(res);
           break;
         }
@@ -136,49 +141,176 @@ export function ReportsView() {
   // ==========================================
   // EXPORT UTILITIES (CSV, PDF, Excel)
   // ==========================================
-  const handleExportCSV = () => {
-    let rows: string[][] = [];
-    let filename = `report_${activeTab}_${period}_${new Date().toISOString().split('T')[0]}.csv`;
+  const fmtExportNum = (val: number | undefined | null) => Number(val || 0).toFixed(2);
+
+  const buildReportExportRows = (): string[][] => {
+    const rows: string[][] = [];
 
     if (activeTab === 'sales' && salesReport) {
+      rows.push(['METRIC', 'VALUE']);
+      rows.push(['Total Revenue (ETB)', fmtExportNum(salesReport.kpis.total_revenue)]);
+      rows.push(['Total Gross Profit (ETB)', fmtExportNum(salesReport.kpis.total_gross_profit)]);
+      rows.push(['Avg Daily Sales (ETB)', fmtExportNum(salesReport.kpis.avg_daily_sales)]);
+      rows.push(['Average Sale (ETB)', fmtExportNum(salesReport.insights.average_sale)]);
+      rows.push(['Items Per Sale', Number(salesReport.insights.items_per_sale || 0).toFixed(1)]);
+      rows.push([]);
       rows.push(['DATE', 'SALES', 'REVENUE (ETB)', 'COST (ETB)', 'GROSS PROFIT (ETB)', 'MARGIN (%)']);
       salesReport.breakdown_table.forEach((r) => {
-        rows.push([r.date, String(r.sales_count), String(r.revenue), String(r.cost), String(r.gross_profit), `${r.margin_percent}%`]);
+        rows.push([
+          r.label || r.date,
+          String(r.sales_count),
+          fmtExportNum(r.revenue),
+          fmtExportNum(r.cost),
+          fmtExportNum(r.gross_profit),
+          `${Number(r.margin_percent || 0).toFixed(1)}%`
+        ]);
       });
     } else if (activeTab === 'pnl' && pnlReport) {
       rows.push(['LINE ITEM', 'AMOUNT (ETB)']);
-      rows.push(['Revenue', String(pnlReport.statement.revenue)]);
-      rows.push(['Cost of Goods Sold', `-${pnlReport.statement.cogs}`]);
-      rows.push(['Gross Profit', String(pnlReport.statement.gross_profit)]);
-      rows.push(['Operating Expenses', `-${pnlReport.statement.operating_expenses}`]);
-      rows.push(['Wastage Written Off', `-${pnlReport.statement.wastage_written_off}`]);
-      rows.push(['Net Profit', String(pnlReport.statement.net_profit)]);
+      rows.push(['Revenue', fmtExportNum(pnlReport.statement.revenue)]);
+      rows.push(['Cost of Goods Sold', `-${fmtExportNum(pnlReport.statement.cogs)}`]);
+      rows.push(['Gross Profit', fmtExportNum(pnlReport.statement.gross_profit)]);
+      rows.push(['Gross Margin (%)', `${Number(pnlReport.statement.gross_margin_percent || 0).toFixed(1)}%`]);
+      rows.push(['Operating Expenses', `-${fmtExportNum(pnlReport.statement.operating_expenses)}`]);
+      rows.push(['Wastage Written Off', `-${fmtExportNum(pnlReport.statement.wastage_written_off)}`]);
+      rows.push(['Net Profit', fmtExportNum(pnlReport.statement.net_profit)]);
+      rows.push(['Net Margin (%)', `${Number(pnlReport.statement.net_margin_percent || 0).toFixed(1)}%`]);
       rows.push([]);
       rows.push(['EXPENSE CATEGORY', 'AMOUNT (ETB)']);
       pnlReport.where_expenses_went.forEach((e) => {
-        rows.push([e.category, String(e.amount)]);
+        rows.push([e.category, fmtExportNum(e.amount)]);
       });
       rows.push([]);
       rows.push(['PRODUCT', 'QTY SOLD', 'REVENUE (ETB)', 'COST (ETB)', 'GROSS PROFIT (ETB)', 'MARGIN (%)']);
       pnlReport.profit_by_product.forEach((p) => {
-        rows.push([p.product_name, String(p.qty_sold), String(p.revenue), String(p.cost), String(p.gross_profit), `${p.margin_percent}%`]);
+        rows.push([
+          p.product_name,
+          String(p.qty_sold),
+          fmtExportNum(p.revenue),
+          fmtExportNum(p.cost),
+          fmtExportNum(p.gross_profit),
+          `${Number(p.margin_percent || 0).toFixed(1)}%`
+        ]);
+      });
+    } else if (activeTab === 'stock' && stockReport) {
+      rows.push(['METRIC', 'VALUE']);
+      rows.push(['Cost of Stock on Hand (ETB)', fmtExportNum(stockReport.cost_of_stock_on_hand)]);
+      rows.push(['Value at Retail (ETB)', fmtExportNum(stockReport.value_at_retail)]);
+      rows.push(['Markup If All Sells (ETB)', fmtExportNum(stockReport.markup_if_all_sells)]);
+      rows.push(['Markup on Cost (%)', `${Number(stockReport.markup_on_cost_percent || 0).toFixed(1)}%`]);
+      rows.push(['Total Units', String(stockReport.total_units)]);
+      rows.push(['Total Products', String(stockReport.total_products)]);
+      rows.push(['Expired Stock on Shelf (ETB)', fmtExportNum(stockReport.dead_stock_value)]);
+    } else if (activeTab === 'channels' && channelsReport) {
+      rows.push(['SUMMARY', 'AMOUNT (ETB)']);
+      rows.push(['Taken in Total', fmtExportNum(channelsReport.taken_in_total)]);
+      rows.push([]);
+      rows.push(['CHANNEL', 'SALES', 'SHARE (%)', 'COLLECTED (ETB)', 'NOTE']);
+      channelsReport.channels.forEach((c) => {
+        rows.push([
+          c.channel,
+          String(c.sales_count),
+          `${Number(c.share_percent || 0).toFixed(1)}%`,
+          fmtExportNum(c.collected),
+          c.note || ''
+        ]);
+      });
+    } else if (activeTab === 'owed' && owedReport) {
+      rows.push(['SUMMARY', 'AMOUNT (ETB)']);
+      rows.push(['Total Owed to You', fmtExportNum(owedReport.total_owed)]);
+      rows.push([]);
+      rows.push(['CUSTOMER', 'DUE DATE', 'STATUS', 'OUTSTANDING (ETB)']);
+      owedReport.receivables.forEach((r) => {
+        rows.push([
+          r.customer_name,
+          r.due_date,
+          r.is_overdue ? 'Overdue' : 'Current',
+          fmtExportNum(r.outstanding)
+        ]);
+      });
+    } else if (activeTab === 'wastage' && wastageReport) {
+      rows.push(['METRIC', 'AMOUNT (ETB)']);
+      rows.push([`At Risk Within ${atRiskDays} Days (Cost)`, fmtExportNum(wastageReport.at_risk_value)]);
+      rows.push([`At Risk Revenue Rescue Potential`, fmtExportNum(wastageReport.at_risk_revenue)]);
+      rows.push(['Expired Not Written Off', fmtExportNum(wastageReport.expired_not_written_off)]);
+      rows.push(['Written Off', fmtExportNum(wastageReport.written_off)]);
+      rows.push(['Total Lost', fmtExportNum(wastageReport.total_lost)]);
+      rows.push([]);
+      rows.push(['REASON', 'UNITS', 'COST (ETB)']);
+      wastageReport.breakdown.forEach((b) => {
+        rows.push([b.reason, String(b.units), fmtExportNum(b.cost)]);
       });
     }
 
-    if (rows.length === 0) return;
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((e) => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(',')).join('\n');
-    const encodedUri = encodeURI(csvContent);
+    return rows;
+  };
+
+  const triggerDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
+    link.setAttribute('href', url);
     link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportCSV = () => {
+    const rows = buildReportExportRows();
+    if (rows.length === 0) return;
+
+    const dateSlug = new Date().toISOString().split('T')[0];
+    const filename = `report_${activeTab}_${period}_${dateSlug}.csv`;
+    const csvLines = rows
+      .map((row) => row.map((val) => `"${String(val).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + csvLines], { type: 'text/csv;charset=utf-8;' });
+    triggerDownload(blob, filename);
   };
 
   const handleExportExcel = () => {
-    // Generate formatted tab-delimited Excel file
-    handleExportCSV();
+    const rows = buildReportExportRows();
+    if (rows.length === 0) return;
+
+    const escapeXml = (str: string) =>
+      str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
+
+    const xmlRows = rows
+      .map((row) => {
+        const cells = row
+          .map((cell) => {
+            const trimmed = String(cell).trim();
+            const isNumeric = /^-?\d+(\.\d+)?$/.test(trimmed);
+            const dataType = isNumeric ? 'Number' : 'String';
+            return `<Cell><Data ss:Type="${dataType}">${escapeXml(trimmed)}</Data></Cell>`;
+          })
+          .join('');
+        return `<Row>${cells}</Row>`;
+      })
+      .join('\n');
+
+    const sheetName = `Report_${activeTab}`.slice(0, 31);
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Worksheet ss:Name="${escapeXml(sheetName)}">
+  <Table>
+   ${xmlRows}
+  </Table>
+ </Worksheet>
+</Workbook>`;
+
+    const dateSlug = new Date().toISOString().split('T')[0];
+    const filename = `report_${activeTab}_${period}_${dateSlug}.xls`;
+    const blob = new Blob([workbookXml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+    triggerDownload(blob, filename);
   };
 
   const handleExportPDF = () => {
@@ -219,8 +351,34 @@ export function ReportsView() {
     }
   };
 
+  const renderExportButtons = () => (
+    <div className="flex items-center gap-2 print:hidden">
+      <button
+        onClick={handleExportCSV}
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
+      >
+        <Download className="w-3.5 h-3.5" />
+        <span>CSV</span>
+      </button>
+      <button
+        onClick={handleExportPDF}
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
+      >
+        <Printer className="w-3.5 h-3.5" />
+        <span>PDF</span>
+      </button>
+      <button
+        onClick={handleExportExcel}
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
+      >
+        <FileSpreadsheet className="w-3.5 h-3.5" />
+        <span>Excel</span>
+      </button>
+    </div>
+  );
+
   return (
-    <div className="p-6 lg:p-8 space-y-6 w-full font-sans">
+    <div className="p-4 sm:p-6 lg:p-8 space-y-6 w-full font-sans overflow-x-hidden">
       {/* 1. Page Header & Subtitle */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -230,8 +388,8 @@ export function ReportsView() {
           </p>
         </div>
 
-        {/* Period Selector (Top Right on Sales, P&L, Channels) */}
-        {(activeTab === 'sales' || activeTab === 'pnl' || activeTab === 'channels') && (
+        {/* Period Selector (Top Right on Sales, P&L, Channels, Wastage) */}
+        {(activeTab === 'sales' || activeTab === 'pnl' || activeTab === 'channels' || activeTab === 'wastage') && (
           <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <span className="text-[11px] text-gray-400 font-sans">Period</span>
             <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-xs shadow-2xs">
@@ -376,29 +534,7 @@ export function ReportsView() {
                   </select>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleExportCSV}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>CSV</span>
-                  </button>
-                  <button
-                    onClick={handleExportPDF}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5" />
-                    <span>PDF</span>
-                  </button>
-                  <button
-                    onClick={handleExportExcel}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                    <span>Excel</span>
-                  </button>
-                </div>
+                {renderExportButtons()}
               </div>
 
               {/* Top 3 KPI Cards */}
@@ -621,6 +757,8 @@ export function ReportsView() {
                           stroke="#A1A1AA"
                           fontSize={10}
                           tickLine={false}
+                          interval={2}
+                          minTickGap={12}
                           dy={6}
                         />
                         <YAxis
@@ -654,27 +792,7 @@ export function ReportsView() {
             <div className="space-y-6">
               {/* Top Controls: CSV, PDF, Excel */}
               <div className="flex items-center justify-end gap-2">
-                <button
-                  onClick={handleExportCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>CSV</span>
-                </button>
-                <button
-                  onClick={handleExportPDF}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>PDF</span>
-                </button>
-                <button
-                  onClick={handleExportExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-md text-xs font-sans text-gray-700 hover:bg-gray-50 shadow-2xs transition-colors cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5" />
-                  <span>Excel</span>
-                </button>
+                {renderExportButtons()}
               </div>
 
               {/* P&L Statement Card */}
@@ -824,6 +942,9 @@ export function ReportsView() {
           {/* ============================================================== */}
           {activeTab === 'stock' && stockReport && (
             <div className="space-y-6">
+              <div className="flex items-center justify-end">
+                {renderExportButtons()}
+              </div>
               {/* Top 4 KPI Cards */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div className="p-5 rounded-xl border border-gray-200/80 bg-white shadow-2xs">
@@ -882,8 +1003,9 @@ export function ReportsView() {
           {/* ============================================================== */}
           {activeTab === 'channels' && channelsReport && (
             <div className="space-y-6">
-              {/* Top Right Summary Card */}
-              <div className="flex justify-end">
+              {/* Top Export & Summary Card */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {renderExportButtons()}
                 <div className="p-4 rounded-xl border border-gray-200 bg-white shadow-2xs text-right min-w-[200px]">
                   <span className="text-[11px] text-gray-500 font-sans block">Taken in total</span>
                   <span className="text-lg font-bold text-gray-900 font-mono tabular-nums mt-1 block">
@@ -940,6 +1062,9 @@ export function ReportsView() {
           {/* ============================================================== */}
           {activeTab === 'owed' && owedReport && (
             <div className="space-y-6">
+              <div className="flex items-center justify-end">
+                {renderExportButtons()}
+              </div>
               {/* Top Summary Bar */}
               <div className="p-4 rounded-xl border border-gray-200 bg-white flex items-center justify-between shadow-2xs">
                 <span className="text-xs text-gray-600 font-sans">Total owed to you</span>
@@ -1008,18 +1133,21 @@ export function ReportsView() {
           {/* ============================================================== */}
           {activeTab === 'wastage' && wastageReport && (
             <div className="space-y-6">
-              {/* Filter Dropdown */}
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-500 font-sans">At risk within</span>
-                <select
-                  value={atRiskDays}
-                  onChange={(e) => setAtRiskDays(parseInt(e.target.value, 10))}
-                  className="px-2.5 py-1.5 border border-gray-200 rounded-md text-xs font-sans text-gray-800 bg-white shadow-2xs focus:outline-none cursor-pointer"
-                >
-                  <option value={30}>30 days</option>
-                  <option value={60}>60 days</option>
-                  <option value={90}>90 days</option>
-                </select>
+              {/* Filter Dropdown & Exports */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-gray-500 font-sans">At risk within</span>
+                  <select
+                    value={atRiskDays}
+                    onChange={(e) => setAtRiskDays(parseInt(e.target.value, 10))}
+                    className="px-2.5 py-1.5 border border-gray-200 rounded-md text-xs font-sans text-gray-800 bg-white shadow-2xs focus:outline-none cursor-pointer"
+                  >
+                    <option value={30}>30 days</option>
+                    <option value={60}>60 days</option>
+                    <option value={90}>90 days</option>
+                  </select>
+                </div>
+                {renderExportButtons()}
               </div>
 
               {/* Top 3 Metric Cards */}

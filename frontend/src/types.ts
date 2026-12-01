@@ -602,6 +602,7 @@ export interface SalesReportResponse {
     total_revenue: number;
     total_gross_profit: number;
     avg_daily_sales: number;
+    inclusive_days?: number;
   };
   grouped_bars: SalesReportGroupedBar[];
   breakdown_table: SalesReportBreakdownRow[];
@@ -612,6 +613,9 @@ export interface SalesReportResponse {
     at_risk_dead_stock: number;
     pareto_insight: string;
     busiest_insight: string;
+    distinct_sold_products?: number;
+    unsold_products?: number;
+    total_catalog_products?: number;
     top_earners: SalesReportTopEarner[];
     hourly_distribution: SalesReportHourlyPoint[];
   };
@@ -695,6 +699,7 @@ export interface WastageReasonBreakdown {
 }
 
 export interface WastageReportResponse {
+  period?: string;
   at_risk_value: number;
   at_risk_revenue: number;
   expired_not_written_off: number;
