@@ -20,6 +20,16 @@ export class AuthController {
     res.json({ user: req.user });
   };
 
+  public logout = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    try {
+      const ip = req.ip || req.socket.remoteAddress || '127.0.0.1';
+      const result = this.service.logout(req.user!.id, req.user!.role, ip);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public changePassword = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
       const { currentPassword, newPassword } = req.body;

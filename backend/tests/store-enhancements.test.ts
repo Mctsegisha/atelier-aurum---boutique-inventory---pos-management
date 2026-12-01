@@ -5,6 +5,7 @@ import { createPoSchema, sendPoEmailSchema, createSupplierSchema, quickCreatePro
 import { checkoutSchema } from '../src/modules/pos/pos.schemas.js';
 import { PosService } from '../src/modules/pos/pos.service.js';
 import { processRefundSchema } from '../src/modules/sales/sales.schemas.js';
+import { openCashSessionSchema, closeCashSessionSchema } from '../src/modules/cash-sessions/cash-sessions.schemas.js';
 import { ConflictError } from '../src/errors/AppError.js';
 import { createUserSchema, updateUserSchema, resetPasswordSchema } from '../src/modules/users/users.schemas.js';
 import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema, createPaymentChannelSchema } from '../src/modules/settings/settings.schemas.js';
@@ -460,5 +461,13 @@ describe('POS Cash Session Guardrail, Refunds & Replenishment Formulas', () => {
     assert.match(activeFilter, /NOT IN \('cancelled', 'voided', 'refunded'\)/);
     assert.match(activeFilter, /refunded_amount/);
     assert.match(activeFilter, /refund_items/);
+  });
+
+  it('should accept opening_cash_amount and closing_amount aliases on cash session schemas', () => {
+    const opened = openCashSessionSchema.body.parse({ opening_cash_amount: 1000 });
+    assert.equal(opened.opening_cash_amount, 1000);
+
+    const closed = closeCashSessionSchema.body.parse({ closing_amount: 3000 });
+    assert.equal(closed.closing_amount, 3000);
   });
 });

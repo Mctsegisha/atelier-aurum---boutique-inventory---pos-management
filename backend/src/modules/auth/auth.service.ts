@@ -15,6 +15,9 @@ export class AuthService {
     const tLookup = performance.now();
 
     if (!user) {
+      setImmediate(() => {
+        auditService.log(undefined, 'LOGIN_FAILED', 'AUTH', null, { credential, reason: 'user_not_found' }, undefined, ipAddress);
+      });
       logger.info(`[Auth.login] user_not_found lookupMs=${(tLookup - t0).toFixed(1)}`);
       throw new UnauthorizedError('Invalid email/username or password. Please check your details and try again.');
     }
@@ -42,7 +45,19 @@ export class AuthService {
 
     // Defer audit log write so login response returns without waiting on an extra DB round-trip
     setImmediate(() => {
-      auditService.log(user.id, 'LOGIN_SUCCESS', 'AUTH', user.id, { role: user.role, rememberMe }, undefined, ipAddress);
+      auditService.log(
+        user.id,
+        'LOGIN_SUCCESS',
+        'AUTH',
+        user.id,
+        {
+          ...(user.phone ? { phone: user.phone } : {}),
+          username: user.username,
+          role: user.role
+        },
+        undefined,
+        ipAddress
+      );
     });
 
     logger.info(
@@ -53,6 +68,11 @@ export class AuthService {
       token,
       user: this.sanitizeUser(user)
     };
+  }
+
+  public logout(userId: string, role?: string, ipAddress = '127.0.0.1') {
+    auditService.log(userId, 'LOGOUT', 'AUTH', userId, { role: role || 'staff' }, undefined, ipAddress);
+    return { message: 'Logged out successfully.' };
   }
 
   public async changePassword(userId: string, currentPlain: string, newPlain: string) {

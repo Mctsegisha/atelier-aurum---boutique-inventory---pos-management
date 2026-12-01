@@ -188,6 +188,8 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ credential, password, rememberMe })
     }),
+  logout: () =>
+    request<{ message: string }>('/api/auth/logout', { method: 'POST' }),
 
   quickSwitch: (targetRole: 'admin' | 'store_person' | 'sales') =>
     request<{ token: string; user: User }>('/api/auth/quick-switch', {
@@ -505,7 +507,7 @@ export const api = {
   },
 
   // Audit & Notifications
-  getAuditLogs: (params?: { action?: string; entityType?: string; limit?: number }) => {
+  getAuditLogs: (params?: { action?: string; action_type?: string; entityType?: string; from?: string; to?: string; search?: string; limit?: number }) => {
     return request<AuditLog[]>(`/api/audit/logs${buildQueryString(params)}`);
   },
   getNotifications: () => request<Notification[]>('/api/audit/notifications'),

@@ -2,99 +2,172 @@ import React, { useState, useEffect } from 'react';
 import { api } from '../api.ts';
 import { AuditLog } from '../types.ts';
 import { SkeletonTableRows } from '../components/common/SkeletonLoader.tsx';
-import { PageHeader } from '../components/common/PageHeader.tsx';
-import {
-  Search,
-  RefreshCw,
-  AlertCircle
-} from 'lucide-react';
+import { RefreshCw, AlertCircle, Search } from 'lucide-react';
 
-function formatAuditPayload(val: unknown): string {
-  if (val === null || val === undefined || val === '') return '—';
-  if (typeof val === 'string') return val;
+interface ActionOption {
+  value: string;
+  label: string;
+}
+
+const ACTION_TYPE_OPTIONS: ActionOption[] = [
+  { value: '', label: 'All actions' },
+  { value: 'login', label: 'Login' },
+  { value: 'logout', label: 'Logout' },
+  { value: 'failed_login', label: 'Failed Login' },
+  { value: 'create_sale', label: 'Create Sale' },
+  { value: 'process_return', label: 'Process Return' },
+  { value: 'create_product', label: 'Create Product' },
+  { value: 'update_product', label: 'Update Product' },
+  { value: 'inventory_adjust', label: 'Inventory Adjustment' },
+  { value: 'open_cash_session', label: 'Open Cash Session' },
+  { value: 'close_cash_session', label: 'Close Cash Session' },
+  { value: 'purchase_order', label: 'Purchase Order' },
+  { value: 'users_settings', label: 'Users & Settings' }
+];
+
+function formatActivityActionLabel(rawAction: string): string {
+  const upper = (rawAction || '').toUpperCase();
+  const map: Record<string, string> = {
+    LOGIN_SUCCESS: 'login',
+    LOGIN_FAILED: 'failed login',
+    LOGOUT: 'logout',
+    QUICK_SWITCH: 'role switch',
+    POS_CHECKOUT: 'create sale',
+    CREATE_SALE: 'create sale',
+    REFUND_PROCESSED: 'process return',
+    PROCESS_REFUND: 'process return',
+    CREATE_PRODUCT: 'create product',
+    UPDATE_PRODUCT: 'update product',
+    APPROVE_PRODUCT: 'approve product',
+    REJECT_PRODUCT: 'reject product',
+    ARCHIVE_PRODUCT: 'archive product',
+    STOCK_ADJUSTMENT: 'inventory adjust',
+    STOCK_RECEIVED: 'receive stock',
+    OPEN_CASH_SESSION: 'open cash session',
+    CLOSE_CASH_SESSION: 'close cash session',
+    START_SHIFT: 'open shift',
+    CLOSE_SHIFT: 'close shift',
+    CREATE_PURCHASE_ORDER: 'create po',
+    RECEIVE_PURCHASE_ORDER: 'receive po',
+    SEND_PO_EMAIL: 'email po',
+    UPDATE_SETTINGS: 'update settings'
+  };
+  if (map[upper]) return map[upper];
+  return (rawAction || 'activity').toLowerCase().replace(/_/g, ' ');
+}
+
+function getActionBadgeStyle(rawAction: string): string {
+  const upper = (rawAction || '').toUpperCase();
+  if (upper.includes('CLOSE_CASH') || upper.includes('REFUND') || upper.includes('FAILED') || upper.includes('REJECT') || upper.includes('DELETE')) {
+    return 'bg-rose-50 text-rose-800 border-rose-200';
+  }
+  if (upper.includes('OPEN_CASH') || upper.includes('POS_CHECKOUT') || upper.includes('CREATE_SALE') || upper.includes('APPROVE')) {
+    return 'bg-[#EAF3EE] text-[#1C4E3D] border-[#CBE2D6]';
+  }
+  if (upper.includes('LOGIN') || upper.includes('LOGOUT')) {
+    return 'bg-slate-100 text-slate-700 border-slate-200';
+  }
+  return 'bg-[#FAF9F7] text-[#59554F] border-[#E5E0D8]';
+}
+
+function formatActivityTimestamp(dateStr?: string): string {
+  if (!dateStr) return '—';
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return dateStr;
+  return d.toLocaleString('en-US', {
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  });
+}
+
+function formatAuditDetails(raw: unknown, oldRaw?: unknown): string {
+  const target = raw !== null && raw !== undefined && raw !== '' ? raw : oldRaw;
+  if (target === null || target === undefined || target === '') return '—';
+  if (typeof target === 'string') {
+    try {
+      const parsed = JSON.parse(target);
+      return JSON.stringify(parsed);
+    } catch {
+      return target;
+    }
+  }
   try {
-    return JSON.stringify(val);
+    return JSON.stringify(target);
   } catch {
-    return String(val);
+    return String(target);
   }
 }
 
 export function AuditLogsView() {
   const [logs, setLogs] = useState<AuditLog[]>([]);
+  const [actionType, setActionType] = useState<string>('');
+  const [fromDate, setFromDate] = useState<string>('');
+  const [toDate, setToDate] = useState<string>('');
   const [search, setSearch] = useState<string>('');
-  const [actionFilter, setActionFilter] = useState<string>('');
+  const [debouncedSearch, setDebouncedSearch] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     loadLogs();
-  }, [actionFilter]);
+  }, [actionType, fromDate, toDate, debouncedSearch]);
 
   const loadLogs = async () => {
     setIsLoading(true);
     setErrorMsg(null);
     try {
-      const data = await api.getAuditLogs({ action: actionFilter || undefined, limit: 150 });
+      const data = await api.getAuditLogs({
+        action_type: actionType || undefined,
+        from: fromDate || undefined,
+        to: toDate || undefined,
+        search: debouncedSearch.trim() || undefined,
+        limit: 200
+      });
       setLogs(Array.isArray(data) ? data : []);
     } catch (err: any) {
       console.error('[AuditLogsView]', err);
-      setErrorMsg(err.message || 'Failed to load security audit logs');
+      setErrorMsg(err.message || 'Failed to load activity logs');
       setLogs([]);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const uniqueActions = Array.from(
-    new Set([
-      'POS_CHECKOUT',
-      'PROCESS_REFUND',
-      'INVENTORY_ADJUST',
-      'CREATE_PRODUCT',
-      'UPDATE_PRODUCT',
-      'UPDATE_USER',
-      'LOGIN_SUCCESS',
-      'UPDATE_SETTINGS',
-      'DATA_BACKUP',
-      'RESTORE_BACKUP',
-      'REGISTER_ASSET',
-      'CREATE_PURCHASE_ORDER',
-      'SEND_PO_EMAIL',
-      ...logs.map(l => l.action).filter(Boolean)
-    ])
-  );
-
-  const filtered = logs.filter(l => {
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    const payloadStr = formatAuditPayload(l.new_values ?? l.old_values).toLowerCase();
-    return (
-      (l.action || '').toLowerCase().includes(q) ||
-      (l.user_name || '').toLowerCase().includes(q) ||
-      (l.entity_type || '').toLowerCase().includes(q) ||
-      (l.entity_id || '').toLowerCase().includes(q) ||
-      payloadStr.includes(q)
-    );
-  });
+  const hasFilters = Boolean(actionType || fromDate || toDate || search);
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 sm:space-y-6">
-      <PageHeader
-        eyebrow="Forensic & Compliance Oversight"
-        title="Security Audit Trail"
-        subtitle="Immutable log of staff logins, role assignments, inventory adjustments, checkouts, and configuration changes."
-        actions={
-          <button
-            type="button"
-            onClick={loadLogs}
-            disabled={isLoading}
-            className="w-full sm:w-auto justify-center px-3.5 py-2 bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] text-[#1A1A1A] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Refresh Logs</span>
-          </button>
-        }
-      />
+    <div className="p-4 sm:p-6 lg:p-8 space-y-5 w-full font-sans overflow-x-hidden">
+      {/* Header matching Activity reference */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold text-[#1A1A1A] font-sans tracking-tight">
+            Activity
+          </h1>
+          <p className="text-xs text-[#716D66] mt-0.5">
+            Track staff logins, sales, returns, catalog changes, and register cash sessions.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={loadLogs}
+          disabled={isLoading}
+          className="w-fit px-3.5 py-2 bg-white border border-[#E5E0D8] hover:border-[#1C4E3D] text-[#1A1A1A] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer disabled:opacity-60"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+          <span>Refresh</span>
+        </button>
+      </div>
 
       {errorMsg && (
         <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center justify-between gap-3">
@@ -112,87 +185,135 @@ export function AuditLogsView() {
         </div>
       )}
 
-      {/* Filter */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-[#8C8275] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search audit trail by user, action (e.g. POS_CHECKOUT, UPDATE_SETTINGS)..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 bg-white border border-[#E5E0D8] rounded-md text-xs focus:outline-none focus:border-[#B89B65]"
-          />
-        </div>
+      {/* Reference Filter Bar: Action Type + From + To + Search */}
+      <div className="bg-white border border-[#E5E0D8] rounded-xl p-4 shadow-2xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+          <div>
+            <label className="block text-[11px] font-medium text-[#716D66] mb-1">
+              Action Type
+            </label>
+            <select
+              value={actionType}
+              onChange={e => setActionType(e.target.value)}
+              className="w-full px-3 py-2 bg-white border border-[#E5E0D8] rounded-lg text-xs text-[#1A1A1A] focus:outline-none focus:border-[#1C4E3D]"
+            >
+              {ACTION_TYPE_OPTIONS.map(opt => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <select
-          value={actionFilter}
-          onChange={e => setActionFilter(e.target.value)}
-          className="bg-white border border-[#E5E0D8] rounded-md text-xs px-3 py-2 focus:outline-none"
-        >
-          <option value="">All Audited Actions</option>
-          {uniqueActions.map(act => (
-            <option key={act} value={act}>{act}</option>
-          ))}
-        </select>
+          <div>
+            <label className="block text-[11px] font-medium text-[#716D66] mb-1">
+              From
+            </label>
+            <input
+              type="date"
+              value={fromDate}
+              onChange={e => setFromDate(e.target.value)}
+              className="w-full px-3 py-2 bg-white border border-[#E5E0D8] rounded-lg font-mono tabular-nums text-xs text-[#1A1A1A] focus:outline-none focus:border-[#1C4E3D]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-medium text-[#716D66] mb-1">
+              To
+            </label>
+            <input
+              type="date"
+              value={toDate}
+              onChange={e => setToDate(e.target.value)}
+              className="w-full px-3 py-2 bg-white border border-[#E5E0D8] rounded-lg font-mono tabular-nums text-xs text-[#1A1A1A] focus:outline-none focus:border-[#1C4E3D]"
+            />
+          </div>
+
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1">
+              <Search className="w-3.5 h-3.5 text-[#8C8275] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Filter by user or details..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="w-full pl-8 pr-3 py-2 bg-[#FAF9F7] border border-[#E5E0D8] rounded-lg text-xs text-[#1A1A1A] focus:outline-none focus:border-[#1C4E3D]"
+              />
+            </div>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActionType('');
+                  setFromDate('');
+                  setToDate('');
+                  setSearch('');
+                }}
+                className="px-3 py-2 border border-[#E5E0D8] hover:bg-[#FAF9F7] rounded-lg text-xs font-medium text-[#59554F] cursor-pointer shrink-0"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
-      {/* Audit Table */}
-      <div className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden shadow-xs">
+      {/* Activity Table */}
+      <div className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs divide-y divide-[#E5E0D8]">
-            <thead className="bg-[#F9F8F6] text-[#716D66] uppercase tracking-wider text-[10px]">
+            <thead className="bg-[#FAF9F7] text-[#716D66] uppercase tracking-wider text-[10px]">
               <tr>
-                <th className="py-3 px-4">Timestamp</th>
-                <th className="py-3 px-4">Operator</th>
-                <th className="py-3 px-4">Action</th>
-                <th className="py-3 px-4">Entity Type & ID</th>
-                <th className="py-3 px-4">Audit Payload / Invariants</th>
-                <th className="py-3 px-4">Client IP</th>
+                <th className="py-3 px-4">DATE / TIME</th>
+                <th className="py-3 px-4">USER</th>
+                <th className="py-3 px-4">ACTION</th>
+                <th className="py-3 px-4">DETAILS</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0EDE8]">
               {isLoading ? (
-                <SkeletonTableRows cols={6} rows={6} />
-              ) : filtered.length === 0 ? (
+                <SkeletonTableRows cols={4} rows={8} />
+              ) : logs.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-[#716D66]">
-                    No audit records match the filter.
+                  <td colSpan={4} className="py-12 text-center text-[#716D66]">
+                    No activity records match the selected filters.
                   </td>
                 </tr>
               ) : (
-                filtered.map(l => {
-                  const payloadText = formatAuditPayload(l.new_values ?? l.old_values);
+                logs.map(l => {
+                  const detailsJson = formatAuditDetails(l.new_values, l.old_values);
                   return (
-                    <tr key={l.id} className="hover:bg-[#F9F8F6]/60 transition-colors">
-                      <td className="py-3.5 px-4 text-[#716D66] whitespace-nowrap font-mono text-[11px]">
-                        {l.created_at ? new Date(l.created_at).toLocaleString() : '—'}
+                    <tr key={l.id} className="hover:bg-[#FAF9F7] transition-colors">
+                      <td className="py-3.5 px-4 text-[#59554F] whitespace-nowrap font-mono tabular-nums text-[11px]">
+                        {formatActivityTimestamp(l.created_at)}
                       </td>
 
-                      <td className="py-3.5 px-4">
-                        <p className="font-medium text-[#1A1A1A]">{l.user_name || 'System'}</p>
-                        <span className="text-[10px] text-[#716D66] uppercase">{l.user_role || 'Daemon'}</span>
-                      </td>
-
-                      <td className="py-3.5 px-4 font-mono font-semibold text-[#1A1A1A]">
-                        <span className="px-1.5 py-0.5 bg-[#EFECE6] rounded text-[11px] text-[#2C2B29]">
-                          {l.action}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span className="font-medium text-[#1A1A1A] block">
+                          {l.user_name || 'System'}
                         </span>
-                      </td>
-
-                      <td className="py-3.5 px-4">
-                        <span className="font-semibold text-[#59554F]">{l.entity_type}</span>
-                        {l.entity_id && (
-                          <span className="block font-mono text-[10px] text-[#8C8275]">{l.entity_id}</span>
+                        {l.user_role && (
+                          <span className="text-[10px] text-[#8C8275] capitalize">
+                            {l.user_role.replace('_', ' ')}
+                          </span>
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-[#59554F] max-w-sm truncate" title={payloadText}>
-                        {payloadText}
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-full border text-[11px] font-medium ${getActionBadgeStyle(
+                            l.action
+                          )}`}
+                        >
+                          {formatActivityActionLabel(l.action)}
+                        </span>
                       </td>
 
-                      <td className="py-3.5 px-4 font-mono text-[11px] text-[#716D66]">
-                        {l.ip_address || '—'}
+                      <td
+                        className="py-3.5 px-4 font-mono tabular-nums text-[11px] text-[#59554F] max-w-xl break-all"
+                        title={detailsJson}
+                      >
+                        {detailsJson}
                       </td>
                     </tr>
                   );
@@ -205,3 +326,5 @@ export function AuditLogsView() {
     </div>
   );
 }
+
+export default AuditLogsView;

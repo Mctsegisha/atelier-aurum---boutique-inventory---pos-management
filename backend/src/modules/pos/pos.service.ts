@@ -200,9 +200,9 @@ export class PosService {
     });
 
     auditService.log(cashierId, 'POS_CHECKOUT', 'SALE', saleId, {
-      receiptNumber,
-      cashSessionId: result.cashSessionId,
+      sale_number: receiptNumber,
       total: grandTotalCents / 100,
+      cashSessionId: result.cashSessionId,
       include_vat: shouldIncludeVat,
       vat_amount: taxCents / 100
     });

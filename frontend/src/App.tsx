@@ -11,6 +11,7 @@ import { PosView } from './views/PosView.tsx';
 import { ProductsView } from './views/ProductsView.tsx';
 import { InventoryView } from './views/InventoryView.tsx';
 import { SalesView } from './views/SalesView.tsx';
+import { CashManagementView } from './views/CashManagementView.tsx';
 import { CustomersView } from './views/CustomersView.tsx';
 import { SuppliersView } from './views/SuppliersView.tsx';
 import { ExpensesView } from './views/ExpensesView.tsx';
@@ -120,6 +121,8 @@ function MainApp() {
         return <InventoryView />;
       case 'sales':
         return <SalesView />;
+      case 'cash_management':
+        return <CashManagementView />;
       case 'customers':
         return <CustomersView />;
       case 'suppliers':

@@ -21,6 +21,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   Activity,
+  Wallet,
   Check,
   X
 } from 'lucide-react';
@@ -69,7 +70,8 @@ export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onClose
         {
           title: 'FINANCE',
           items: [
-            { id: 'sales', label: 'My Sales History', icon: Receipt }
+            { id: 'sales', label: 'My Sales History', icon: Receipt },
+            { id: 'cash_management', label: 'Cash Management', icon: Wallet }
           ]
         },
         {
@@ -103,6 +105,7 @@ export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onClose
           title: 'FINANCE',
           items: [
             { id: 'sales', label: 'Sales & Returns', icon: Receipt },
+            { id: 'cash_management', label: 'Cash Management', icon: Wallet },
             { id: 'expenses', label: 'Store Expenses', icon: ReceiptText },
             { id: 'reports', label: 'Store Reports', icon: BarChart3 }
           ]
@@ -137,6 +140,7 @@ export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onClose
         title: 'FINANCE',
         items: [
           { id: 'sales', label: 'Sales & Refunds', icon: Receipt },
+          { id: 'cash_management', label: 'Cash Management', icon: Wallet },
           { id: 'expenses', label: 'Operational Expenses', icon: ReceiptText },
           { id: 'reports', label: 'Financial & Analytics', icon: BarChart3 }
         ]
@@ -147,7 +151,7 @@ export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onClose
           { id: 'customers', label: 'Customers', icon: Users },
           { id: 'employees', label: 'Staff & Roles', icon: UserCheck },
           { id: 'settings', label: 'Store Settings', icon: Settings },
-          { id: 'audit', label: 'Security Audit Logs', icon: History }
+          { id: 'audit', label: 'Activity', icon: History }
         ]
       }
     ];

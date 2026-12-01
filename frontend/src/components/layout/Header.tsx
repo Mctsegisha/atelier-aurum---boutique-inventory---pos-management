@@ -52,6 +52,7 @@ export function Header({ currentView, onNavigate, onOpenMobileMenu }: HeaderProp
       case 'products': return 'Product Catalog';
       case 'inventory': return 'Inventory & Stock';
       case 'sales': return 'Sales & Receipts';
+      case 'cash_management': return 'Cash Management';
       case 'customers': return 'Customers';
       case 'suppliers': return 'Suppliers & Orders';
       case 'assets': return 'Asset Registration';
@@ -59,7 +60,7 @@ export function Header({ currentView, onNavigate, onOpenMobileMenu }: HeaderProp
       case 'reports': return 'Financial Analytics';
       case 'employees': return 'Staff & Roles';
       case 'settings': return 'Store Settings';
-      case 'audit': return 'Security Audit Logs';
+      case 'audit': return 'Activity';
       case 'profile': return 'My Profile';
       default: return storeSettings.business_name || 'Hirbit Collection';
     }

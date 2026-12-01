@@ -8,6 +8,7 @@ export type AppView =
   | 'suppliers'
   | 'assets'
   | 'sales'
+  | 'cash_management'
   | 'customers'
   | 'expenses'
   | 'reports'
@@ -25,6 +26,7 @@ export const ROLE_ALLOWED_VIEWS: Record<Role, readonly AppView[]> = {
     'suppliers',
     'assets',
     'sales',
+    'cash_management',
     'customers',
     'expenses',
     'reports',
@@ -41,6 +43,7 @@ export const ROLE_ALLOWED_VIEWS: Record<Role, readonly AppView[]> = {
     'suppliers',
     'assets',
     'sales',
+    'cash_management',
     'customers',
     'expenses',
     'reports',
@@ -49,6 +52,7 @@ export const ROLE_ALLOWED_VIEWS: Record<Role, readonly AppView[]> = {
   sales: [
     'pos',
     'sales',
+    'cash_management',
     'customers',
     'profile'
   ]

@@ -19,6 +19,7 @@ const ALL_POSSIBLE_VIEWS: readonly AppView[] = [
   'suppliers',
   'assets',
   'sales',
+  'cash_management',
   'customers',
   'expenses',
   'reports',
@@ -80,8 +81,8 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
     }
   });
 
-  it('should verify Store Person has exactly 11 views and is barred from owner-only views', () => {
-    assert.equal(ROLE_ALLOWED_VIEWS.store_person.length, 11);
+  it('should verify Store Person has exactly 12 views and is barred from owner-only views', () => {
+    assert.equal(ROLE_ALLOWED_VIEWS.store_person.length, 12);
     const ownerOnlyViews: AppView[] = ['employees', 'settings', 'audit'];
     for (const view of ownerOnlyViews) {
       assert.ok(
@@ -91,9 +92,9 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
     }
   });
 
-  it('should verify Sales has exactly 4 views and is barred from management/owner views', () => {
-    assert.equal(ROLE_ALLOWED_VIEWS.sales.length, 4);
-    const salesPermitted: AppView[] = ['pos', 'sales', 'customers', 'profile'];
+  it('should verify Sales has exactly 5 views and is barred from management/owner views', () => {
+    assert.equal(ROLE_ALLOWED_VIEWS.sales.length, 5);
+    const salesPermitted: AppView[] = ['pos', 'sales', 'cash_management', 'customers', 'profile'];
     assert.deepEqual([...ROLE_ALLOWED_VIEWS.sales].sort(), salesPermitted.sort());
 
     const salesRestricted: AppView[] = [
@@ -137,7 +138,7 @@ describe('isViewAllowedForRole', () => {
   });
 
   describe('Store Person Role', () => {
-    it('should grant access to all 11 operational views', () => {
+    it('should grant access to all 12 operational views', () => {
       const allowed: AppView[] = [
         'dashboard',
         'pos',
@@ -146,6 +147,7 @@ describe('isViewAllowedForRole', () => {
         'suppliers',
         'assets',
         'sales',
+        'cash_management',
         'customers',
         'expenses',
         'reports',
@@ -173,8 +175,8 @@ describe('isViewAllowedForRole', () => {
   });
 
   describe('Sales Role', () => {
-    it('should grant access strictly to POS, sales, customers, and profile', () => {
-      const allowed: AppView[] = ['pos', 'sales', 'customers', 'profile'];
+    it('should grant access strictly to POS, sales, cash_management, customers, and profile', () => {
+      const allowed: AppView[] = ['pos', 'sales', 'cash_management', 'customers', 'profile'];
       for (const view of allowed) {
         assert.equal(
           isViewAllowedForRole('sales', view),
@@ -299,28 +301,30 @@ describe('getDefaultViewForRole', () => {
 });
 
 describe('getAllowedViewsForRole', () => {
-  it('should return 14 views for admin', () => {
+  it('should return 15 views for admin', () => {
     const views = getAllowedViewsForRole('admin');
-    assert.equal(views.length, 14);
+    assert.equal(views.length, 15);
     assert.ok(views.includes('dashboard'));
+    assert.ok(views.includes('cash_management'));
     assert.ok(views.includes('settings'));
     assert.ok(views.includes('employees'));
   });
 
-  it('should return 11 views for store_person without admin-only views', () => {
+  it('should return 12 views for store_person without admin-only views', () => {
     const views = getAllowedViewsForRole('store_person');
-    assert.equal(views.length, 11);
+    assert.equal(views.length, 12);
     assert.ok(views.includes('dashboard'));
+    assert.ok(views.includes('cash_management'));
     assert.ok(views.includes('products'));
     assert.ok(!views.includes('settings'));
     assert.ok(!views.includes('employees'));
     assert.ok(!views.includes('audit'));
   });
 
-  it('should return 4 views for sales', () => {
+  it('should return 5 views for sales', () => {
     const views = getAllowedViewsForRole('sales');
-    assert.equal(views.length, 4);
-    assert.deepEqual([...views].sort(), ['customers', 'pos', 'profile', 'sales']);
+    assert.equal(views.length, 5);
+    assert.deepEqual([...views].sort(), ['cash_management', 'customers', 'pos', 'profile', 'sales']);
   });
 
   describe('Boundary & Edge Cases', () => {

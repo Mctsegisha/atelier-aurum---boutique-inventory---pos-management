@@ -1,4 +1,4 @@
-import { auditRepository, AuditRepository } from './audit.repository.js';
+import { auditRepository, AuditRepository, AuditLogQueryFilters } from './audit.repository.js';
 import { generateId } from '../../utils/idGenerator.js';
 import { logger } from '../../utils/logger.js';
 
@@ -40,8 +40,15 @@ export class AuditService {
     }
   }
 
-  public getLogs(limit?: number, action?: string, entityType?: string) {
-    return this.repo.getLogs(limit, action, entityType);
+  public getLogs(
+    limitOrFilters?: number | AuditLogQueryFilters,
+    action?: string,
+    entityType?: string
+  ) {
+    if (typeof limitOrFilters === 'object' && limitOrFilters !== null) {
+      return this.repo.getLogs(limitOrFilters);
+    }
+    return this.repo.getLogs(limitOrFilters, action, entityType);
   }
 
   public getNotifications() {

@@ -7,8 +7,25 @@ export class AuditController {
 
   public getLogs = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const { limit = '100', action, entityType } = req.query;
-      const logs = this.service.getLogs(Number(limit), action as string, entityType as string);
+      const {
+        limit = '150',
+        action,
+        action_type,
+        entityType,
+        from,
+        to,
+        startDate,
+        endDate,
+        search
+      } = req.query;
+      const logs = this.service.getLogs({
+        limit: Number(limit),
+        action: (action_type || action) as string | undefined,
+        entityType: entityType as string | undefined,
+        from: (from || startDate) as string | undefined,
+        to: (to || endDate) as string | undefined,
+        search: search as string | undefined
+      });
       res.json(logs);
     } catch (err) {
       next(err);

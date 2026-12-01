@@ -61,7 +61,7 @@ export class CashSessionsService {
       throw new BadRequestError('An active cash session is already open.');
     }
 
-    const openingFloat = Number(body.opening_float ?? 1000.0);
+    const openingFloat = Number(body.opening_float ?? body.opening_cash_amount ?? 1000.0);
     const sessionId = generateId('csess');
     const openedByName = user.full_name || user.username || 'Staff';
 
@@ -112,8 +112,14 @@ export class CashSessionsService {
     const totalSales = liveSales.total_sales;
     const expectedCash = openingFloat + cashSales;
 
-    const closingCash = Number(body.closing_cash !== undefined ? body.closing_cash : (body.counted_cash ?? 0));
-    const difference = closingCash - expectedCash;
+    const closingCash = Number(
+      body.closing_cash !== undefined
+        ? body.closing_cash
+        : body.closing_amount !== undefined
+        ? body.closing_amount
+        : (body.counted_cash ?? 0)
+    );
+    const difference = Math.round((closingCash - expectedCash) * 100) / 100;
 
     const closed = this.repo.closeSession(targetSession.id, {
       cash_sales: cashSales,
@@ -126,8 +132,8 @@ export class CashSessionsService {
     });
 
     auditService.log(user.id, 'CLOSE_CASH_SESSION', 'CASH_SESSION', targetSession.id, {
-      expected_cash: expectedCash,
-      closing_cash: closingCash,
+      closing_amount: closingCash,
+      expected_amount: expectedCash,
       difference,
       total_sales: totalSales
     });
