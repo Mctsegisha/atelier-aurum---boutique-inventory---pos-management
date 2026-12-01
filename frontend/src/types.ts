@@ -172,6 +172,8 @@ export interface Product {
   wholesale_price?: number;
   tax_rate?: number;
   min_stock_level: number;
+  pack_size?: number;
+  pack_unit?: string;
   image_url?: string;
   status: 'active' | 'archived' | 'draft' | 'pending_approval' | 'rejected';
   is_simple?: number | boolean;
@@ -314,8 +316,15 @@ export interface SaleItem {
   quantity: number;
   unit_price: number;
   cost_price?: number;
+  unit_cost_at_sale?: number;
   discount: number;
   total: number;
+  refunded_quantity?: number;
+  remaining_quantity?: number;
+  net_quantity?: number;
+  net_revenue?: number;
+  net_cogs?: number;
+  net_profit?: number;
 }
 
 export interface Sale {
@@ -333,13 +342,36 @@ export interface Sale {
   tax_rate: number;
   tax_amount: number;
   total_amount: number;
-  payment_status: 'completed' | 'refunded' | 'partial_refund';
-  payment_method: 'cash' | 'card' | 'transfer' | 'mobile';
+  payment_status: 'completed' | 'refunded' | 'partial_refund' | 'voided' | 'cancelled';
+  payment_method: string;
+  payment_channel_id?: string | null;
+  payment_channel_name?: string | null;
+  payment_reference?: string | null;
   notes?: string;
   is_refunded: number;
   refunded_amount: number;
   item_count?: number;
+  original_items_sold?: number;
+  refunded_items_qty?: number;
+  net_items_sold?: number;
+  original_net_revenue?: number;
+  refunded_net_revenue?: number;
+  net_revenue?: number;
+  original_cogs?: number;
+  returned_cogs?: number;
+  net_cogs?: number;
+  net_profit?: number;
+  refunded_vat_amount?: number;
+  net_vat_amount?: number;
+  net_total_amount?: number;
   created_at: string;
+}
+
+export interface SalesLedgerKpis {
+  total_sales: number;
+  revenue: number;
+  items_sold: number;
+  avg_transaction: number;
 }
 
 export interface Supplier {
@@ -352,6 +384,7 @@ export interface Supplier {
   products_supplied?: string;
   tin?: string | null;
   account_number?: string | null;
+  lead_time_days?: number;
   is_active?: number;
   balance_due: number;
   product_count?: number;
@@ -414,6 +447,19 @@ export interface LowStockOrderSuggestion {
   sku?: string | null;
   on_hand: number;
   low_stock_limit: number;
+  sold_60d?: number;
+  sells_per_day?: number;
+  cover_left_days?: number | null;
+  target_cover_days?: number;
+  target_stock_units?: number;
+  lead_time_days?: number;
+  supplier_id?: string | null;
+  supplier_name?: string | null;
+  pack_size?: number;
+  pack_unit?: string;
+  order_needed_units?: number;
+  order_packs?: number;
+  status?: 'out_of_stock' | 'critical' | 'getting_low';
   suggested_order: number;
   selling_price: number;
   purchase_price: number;

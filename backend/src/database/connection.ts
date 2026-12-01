@@ -493,8 +493,18 @@ export function initDatabase(): void {
         ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_channel_id TEXT;
         ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_channel_name TEXT;
         ALTER TABLE sales ADD COLUMN IF NOT EXISTS payment_reference TEXT;
+        ALTER TABLE sales ADD COLUMN IF NOT EXISTS cash_session_id TEXT;
         ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_channel_id TEXT;
         ALTER TABLE payments ADD COLUMN IF NOT EXISTS payment_channel_name TEXT;
+        ALTER TABLE refunds ADD COLUMN IF NOT EXISTS refunded_net_amount NUMERIC(14, 2) DEFAULT 0.0;
+        ALTER TABLE refunds ADD COLUMN IF NOT EXISTS refunded_vat_amount NUMERIC(14, 2) DEFAULT 0.0;
+        ALTER TABLE refunds ADD COLUMN IF NOT EXISTS returned_cogs NUMERIC(14, 2) DEFAULT 0.0;
+        ALTER TABLE refund_items ADD COLUMN IF NOT EXISTS refunded_net_amount NUMERIC(14, 2);
+        ALTER TABLE refund_items ADD COLUMN IF NOT EXISTS refunded_vat_amount NUMERIC(14, 2) DEFAULT 0.0;
+        ALTER TABLE refund_items ADD COLUMN IF NOT EXISTS returned_cogs NUMERIC(14, 2) DEFAULT 0.0;
+        ALTER TABLE products ADD COLUMN IF NOT EXISTS pack_size INTEGER DEFAULT 1;
+        ALTER TABLE products ADD COLUMN IF NOT EXISTS pack_unit TEXT DEFAULT 'units';
+        ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS lead_time_days INTEGER DEFAULT 7;
       `);
       db.exec(`
         UPDATE product_variants SET cost_price = purchase_price WHERE cost_price IS NULL AND purchase_price IS NOT NULL;

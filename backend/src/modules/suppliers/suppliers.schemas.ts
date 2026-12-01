@@ -9,7 +9,8 @@ export const createSupplierSchema = {
     address: z.string().max(255).optional().nullable(),
     products_supplied: z.string().optional().nullable(),
     tin: z.string().max(60).optional().nullable(),
-    account_number: z.string().max(60).optional().nullable()
+    account_number: z.string().max(60).optional().nullable(),
+    lead_time_days: z.coerce.number().int().min(0).max(365).optional().default(7)
   })
 };
 
@@ -23,6 +24,7 @@ export const updateSupplierSchema = {
     products_supplied: z.string().optional().nullable(),
     tin: z.string().max(60).optional().nullable(),
     account_number: z.string().max(60).optional().nullable(),
+    lead_time_days: z.coerce.number().int().min(0).max(365).optional(),
     is_active: z.union([z.boolean(), z.number().int().min(0).max(1)]).optional(),
     balance_due: z.coerce.number().optional()
   })

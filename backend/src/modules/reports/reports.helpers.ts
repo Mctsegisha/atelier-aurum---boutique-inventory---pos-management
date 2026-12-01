@@ -90,17 +90,32 @@ export function getCanonicalNetLineSql(
 ) {
   const returnedQtyExpr = `COALESCE((SELECT SUM(ri.quantity) FROM refund_items ri WHERE ri.sale_item_id = ${itemAlias}.id), 0)`;
   const netQtyExpr = `GREATEST(0, ${itemAlias}.quantity - ${returnedQtyExpr})`;
-  const itemRefundAmtExpr = `COALESCE((SELECT SUM(ri.refund_amount) FROM refund_items ri WHERE ri.sale_item_id = ${itemAlias}.id), 0)`;
-
-  const grossItemAfterItemRefund = `CASE
-    WHEN ${itemRefundAmtExpr} > 0 THEN GREATEST(0, ${itemAlias}.total - ${itemRefundAmtExpr})
-    ELSE ${itemAlias}.total
-  END`;
 
   const saleDiscountFactor = `CASE
     WHEN COALESCE(${saleAlias}.subtotal, 0) > 0 THEN GREATEST(0, (${saleAlias}.subtotal - COALESCE(${saleAlias}.discount_amount, 0)) / ${saleAlias}.subtotal)
     ELSE 1
   END`;
+
+  const saleVatFactor = `CASE
+    WHEN COALESCE(${saleAlias}.tax_amount, 0) > 0
+      AND (COALESCE(${saleAlias}.subtotal, 0) - COALESCE(${saleAlias}.discount_amount, 0)) > 0
+    THEN 1 + COALESCE(
+      NULLIF(${saleAlias}.tax_rate, 0),
+      ${saleAlias}.tax_amount / NULLIF(${saleAlias}.subtotal - COALESCE(${saleAlias}.discount_amount, 0), 0)
+    )
+    ELSE 1
+  END`;
+
+  const itemNetRefundExpr = `COALESCE((
+    SELECT SUM(
+      CASE
+        WHEN ri.refunded_net_amount IS NOT NULL THEN ri.refunded_net_amount
+        ELSE ri.refund_amount / (${saleVatFactor})
+      END
+    )
+    FROM refund_items ri
+    WHERE ri.sale_item_id = ${itemAlias}.id
+  ), 0)`;
 
   const lumpSumPartialRefundFactor = `CASE
     WHEN ${saleAlias}.payment_status = 'partial_refund'
@@ -114,7 +129,7 @@ export function getCanonicalNetLineSql(
     ELSE 1
   END`;
 
-  const netRevenueExpr = `ROUND(((${grossItemAfterItemRefund}) * (${saleDiscountFactor}) * (${lumpSumPartialRefundFactor}))::numeric, 2)`;
+  const netRevenueExpr = `ROUND((GREATEST(0, ((${itemAlias}.total * (${saleDiscountFactor})) - ${itemNetRefundExpr})) * (${lumpSumPartialRefundFactor}))::numeric, 2)`;
   const unitCostExpr = `COALESCE(NULLIF(${itemAlias}.cost_price, 0), ${variantAlias}.purchase_price, ${productAlias}.purchase_price, 0)`;
   const netCostExpr = `ROUND((${netQtyExpr} * ${unitCostExpr})::numeric, 2)`;
 
@@ -125,5 +140,84 @@ export function getCanonicalNetLineSql(
     netRevenueExpr,
     netCostExpr,
     validSaleFilter
+  };
+}
+
+export interface ReplenishmentMetricsInput {
+  onHandUnits: number;
+  netUnitsSoldLast60Days: number;
+  leadTimeDays: number;
+  packSize: number;
+}
+
+export interface ReplenishmentMetricsResult {
+  onHandUnits: number;
+  sellsPerDay: number;
+  coverLeftDays: number | null;
+  targetCoverDays: number;
+  targetStockUnits: number;
+  orderNeededUnits: number;
+  orderPacks: number;
+}
+
+/**
+ * Canonical Purchases > What to order replenishment calculation:
+ * - Sells / Day = Total Net Units Sold (Last 60 Days) / 60
+ * - Cover Left = On Hand / Sells / Day (or null when Sells / Day == 0)
+ * - Target Cover Days = 30 + Supplier Lead Time (days)
+ * - Target Stock Units = Sells / Day * Target Cover Days
+ * - Order Needed (Units) = max(0, ceil(Target Stock Units - On Hand Units))
+ * - Order Packs = max(0, ceil(Order Needed (Units) / Pack Size))
+ */
+export function computeReplenishmentMetrics(input: ReplenishmentMetricsInput): ReplenishmentMetricsResult {
+  const onHandUnits = Math.max(0, Number(input.onHandUnits || 0));
+  const netSold60d = Math.max(0, Number(input.netUnitsSoldLast60Days || 0));
+  const leadTimeDays = Math.max(0, Math.round(Number(input.leadTimeDays ?? 7)));
+  const packSize = Math.max(1, Math.round(Number(input.packSize || 1)));
+
+  const sellsPerDay = Math.round((netSold60d / 60) * 10000) / 10000;
+  const coverLeftDays = sellsPerDay > 0 ? Math.round((onHandUnits / sellsPerDay) * 10) / 10 : null;
+  const targetCoverDays = 30 + leadTimeDays;
+  const targetStockUnits = Math.round((sellsPerDay * targetCoverDays) * 100) / 100;
+  const orderNeededUnits = Math.max(0, Math.ceil(targetStockUnits - onHandUnits - 1e-9));
+  const orderPacks = orderNeededUnits > 0 ? Math.max(0, Math.ceil(orderNeededUnits / packSize)) : 0;
+
+  return {
+    onHandUnits,
+    sellsPerDay,
+    coverLeftDays,
+    targetCoverDays,
+    targetStockUnits,
+    orderNeededUnits,
+    orderPacks
+  };
+}
+
+export interface SaleRefundLineInput {
+  unitNetPrice: number;
+  unitCostAtSale: number;
+  lineSubtotalNet: number;
+  discountRatio: number;
+  vatRate: number;
+  refundedQty: number;
+}
+
+export function computeCanonicalLineRefund(line: SaleRefundLineInput) {
+  const qty = Math.max(0, Math.round(Number(line.refundedQty || 0)));
+  const vatRate = Math.max(0, Number(line.vatRate || 0));
+  const discountRatio = Math.min(1, Math.max(0, Number(line.discountRatio || 0)));
+
+  const preDiscountNetCents = Math.round(Number(line.unitNetPrice || 0) * qty * 100);
+  const allocatedDiscountNetCents = Math.round(preDiscountNetCents * discountRatio);
+  const refundedNetCents = Math.max(0, preDiscountNetCents - allocatedDiscountNetCents);
+  const refundedVatCents = vatRate > 0 ? Math.round(refundedNetCents * vatRate) : 0;
+  const refundedGrossCents = refundedNetCents + refundedVatCents;
+  const returnedCogsCents = Math.round(Number(line.unitCostAtSale || 0) * qty * 100);
+
+  return {
+    refundedNet: refundedNetCents / 100,
+    refundedVat: refundedVatCents / 100,
+    refundedGross: refundedGrossCents / 100,
+    returnedCogs: returnedCogsCents / 100
   };
 }

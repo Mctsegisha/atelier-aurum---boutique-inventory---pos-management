@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { createAssetSchema, updateAssetSchema } from '../src/modules/assets/assets.schemas.js';
 import { createPoSchema, sendPoEmailSchema, createSupplierSchema, quickCreateProductSchema, createCustomerRequestSchema, recordPoPaymentSchema } from '../src/modules/suppliers/suppliers.schemas.js';
 import { checkoutSchema } from '../src/modules/pos/pos.schemas.js';
+import { PosService } from '../src/modules/pos/pos.service.js';
+import { processRefundSchema } from '../src/modules/sales/sales.schemas.js';
+import { ConflictError } from '../src/errors/AppError.js';
 import { createUserSchema, updateUserSchema, resetPasswordSchema } from '../src/modules/users/users.schemas.js';
 import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema, createPaymentChannelSchema } from '../src/modules/settings/settings.schemas.js';
 import {
@@ -10,7 +13,9 @@ import {
   computeMarginPercent,
   getInclusivePeriodDays,
   formatHourLabel12h,
-  getCanonicalNetLineSql
+  getCanonicalNetLineSql,
+  computeReplenishmentMetrics,
+  computeCanonicalLineRefund
 } from '../src/modules/reports/reports.helpers.js';
 
 describe('Asset Registration Validation Schemas', () => {
@@ -346,5 +351,104 @@ describe('Financial Reporting Canonical Helpers', () => {
     assert.match(sql.validSaleFilter, /'cancelled'/);
     assert.match(sql.validSaleFilter, /'voided'/);
     assert.match(sql.validSaleFilter, /'refunded'/);
+  });
+});
+
+describe('POS Cash Session Guardrail, Refunds & Replenishment Formulas', () => {
+  it('should reject POS checkout with ConflictError (409) when no cash session is open', async () => {
+    const mockRepo: any = {
+      findExistingSaleByIdempotencyKey: () => null,
+      getActiveCashSession: () => undefined
+    };
+    const posSvc = new PosService(mockRepo);
+
+    await assert.rejects(
+      () =>
+        posSvc.processCheckout('u_sales_1', {
+          cart_items: [{ variant_id: 'v_1', quantity: 1 }],
+          payment_method: 'Cash',
+          discount_amount: 0,
+          discount_type: 'fixed',
+          include_vat: false
+        }),
+      (err: any) => err instanceof ConflictError && err.statusCode === 409 && /No cash session/i.test(err.message)
+    );
+  });
+
+  it('should compute partial refund VAT adjustment, net revenue, and historical COGS deterministically', () => {
+    const withVatAndDiscount = computeCanonicalLineRefund({
+      unitNetPrice: 100,
+      unitCostAtSale: 60,
+      lineSubtotalNet: 200,
+      discountRatio: 0.1,
+      vatRate: 0.15,
+      refundedQty: 1
+    });
+    assert.equal(withVatAndDiscount.refundedNet, 90);
+    assert.equal(withVatAndDiscount.refundedVat, 13.5);
+    assert.equal(withVatAndDiscount.refundedGross, 103.5);
+    assert.equal(withVatAndDiscount.returnedCogs, 60);
+
+    const withoutVat = computeCanonicalLineRefund({
+      unitNetPrice: 120,
+      unitCostAtSale: 75,
+      lineSubtotalNet: 240,
+      discountRatio: 0,
+      vatRate: 0,
+      refundedQty: 2
+    });
+    assert.equal(withoutVat.refundedNet, 240);
+    assert.equal(withoutVat.refundedVat, 0);
+    assert.equal(withoutVat.refundedGross, 240);
+    assert.equal(withoutVat.returnedCogs, 150);
+  });
+
+  it('should compute Purchases > What to order 60-day velocity, target cover (30 + lead time), and pack rounding', () => {
+    const fastMover = computeReplenishmentMetrics({
+      onHandUnits: 10,
+      netUnitsSoldLast60Days: 60,
+      leadTimeDays: 7,
+      packSize: 10
+    });
+    assert.equal(fastMover.sellsPerDay, 1);
+    assert.equal(fastMover.coverLeftDays, 10);
+    assert.equal(fastMover.targetCoverDays, 37);
+    assert.equal(fastMover.targetStockUnits, 37);
+    assert.equal(fastMover.orderNeededUnits, 27);
+    assert.equal(fastMover.orderPacks, 3);
+
+    const noRecentSales = computeReplenishmentMetrics({
+      onHandUnits: 2,
+      netUnitsSoldLast60Days: 0,
+      leadTimeDays: 5,
+      packSize: 12
+    });
+    assert.equal(noRecentSales.sellsPerDay, 0);
+    assert.equal(noRecentSales.coverLeftDays, null);
+    assert.equal(noRecentSales.orderNeededUnits, 0);
+    assert.equal(noRecentSales.orderPacks, 0);
+  });
+
+  it('should validate processRefundSchema and supplier lead_time_days schema', () => {
+    const refund = processRefundSchema.body.parse({
+      reason: 'Customer exchange',
+      restock: true,
+      items: [
+        {
+          sale_item_id: 'si_1',
+          variant_id: 'v_1',
+          quantity: 1,
+          restock_item: 1
+        }
+      ]
+    });
+    assert.equal(refund.items[0].quantity, 1);
+    assert.equal(refund.items[0].restock_item, 1);
+
+    const supplier = createSupplierSchema.body.parse({
+      company_name: 'Addis Wholesale Pharma',
+      lead_time_days: 10
+    });
+    assert.equal(supplier.lead_time_days, 10);
   });
 });

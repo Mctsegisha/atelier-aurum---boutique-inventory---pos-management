@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext.tsx';
 import { useStoreSettings } from '../context/StoreSettingsContext.tsx';
 import { api } from '../api.ts';
-import { Product, Variant, Customer, PaymentChannel } from '../types.ts';
+import { Product, Variant, Customer, PaymentChannel, CashSession } from '../types.ts';
 import { formatCurrency } from '../lib/currency.ts';
 import { formatChannelKindLabel, usesMerchantNumber } from '../lib/paymentChannelsDirectory.ts';
 import {
@@ -20,6 +20,8 @@ import {
   Printer,
   X,
   AlertCircle,
+  AlertTriangle,
+  Wallet,
   Tag,
   Building2
 } from 'lucide-react';
@@ -77,14 +79,68 @@ export function PosView() {
   const [orderNotes, setOrderNotes] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  // Cash Session Guardrail State
+  const [activeCashSession, setActiveCashSession] = useState<CashSession | null>(null);
+  const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
+  const [showOpenSessionModal, setShowOpenSessionModal] = useState<boolean>(false);
+  const [openingFloatInput, setOpeningFloatInput] = useState<string>('1000.00');
+  const [openSessionNotes, setOpenSessionNotes] = useState<string>('');
+  const [isOpeningSession, setIsOpeningSession] = useState<boolean>(false);
+  const [openSessionError, setOpenSessionError] = useState<string | null>(null);
+
   const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    loadActiveCashSession();
     loadCatalog();
     loadCustomers();
     loadStoreSettings();
     loadPaymentChannels();
+
+    const handleFocus = () => {
+      loadActiveCashSession();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => window.removeEventListener('focus', handleFocus);
   }, []);
+
+  const loadActiveCashSession = async () => {
+    try {
+      const res = await api.getActiveCashSession();
+      setActiveCashSession(res?.session || null);
+    } catch {
+      setActiveCashSession(null);
+    } finally {
+      setIsCheckingSession(false);
+    }
+  };
+
+  const handleOpenCashSessionSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsOpeningSession(true);
+    setOpenSessionError(null);
+    try {
+      const floatVal = Number(openingFloatInput);
+      if (isNaN(floatVal) || floatVal < 0) {
+        setOpenSessionError('Please enter a valid non-negative opening float amount.');
+        setIsOpeningSession(false);
+        return;
+      }
+      const res = await api.openCashSession({
+        opening_float: floatVal,
+        notes: openSessionNotes.trim() || undefined
+      });
+      setActiveCashSession(res.session);
+      setShowOpenSessionModal(false);
+      setOpenSessionNotes('');
+      setErrorMessage(null);
+    } catch (err: any) {
+      setOpenSessionError(err.message || 'Failed to open cash session.');
+      await loadActiveCashSession();
+    } finally {
+      setIsOpeningSession(false);
+    }
+  };
 
   const loadPaymentChannels = async () => {
     try {
@@ -255,6 +311,11 @@ export function PosView() {
   const handleConfirmPayment = async () => {
     if (cart.length === 0) return;
 
+    if (!activeCashSession) {
+      setErrorMessage('No cash session is open. Open a cash session before processing sales.');
+      return;
+    }
+
     if (selectedChannel && Number(selectedChannel.ask_reference) === 1 && !paymentReference.trim()) {
       setErrorMessage(`Please enter a transaction reference number for ${selectedChannel.name}.`);
       return;
@@ -288,8 +349,13 @@ export function PosView() {
       setShowPaymentModal(false);
       setIsMobileCartOpen(false);
       loadCatalog(); // Refresh available inventory levels
+      loadActiveCashSession();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Payment processing failed.');
+      const msg = err.message || 'Payment processing failed.';
+      setErrorMessage(msg);
+      if (msg.toLowerCase().includes('cash session')) {
+        loadActiveCashSession();
+      }
     } finally {
       setIsCheckingOut(false);
     }
@@ -552,31 +618,86 @@ export function PosView() {
           </div>
         </div>
 
+        {!isCheckingSession && !activeCashSession && (
+          <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-900 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 font-medium">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>Open a cash session to checkout</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setOpenSessionError(null);
+                setShowOpenSessionModal(true);
+              }}
+              className="underline font-semibold text-amber-950 hover:text-amber-800 cursor-pointer shrink-0"
+            >
+              Open Session
+            </button>
+          </div>
+        )}
+
         {/* Payment CTA Button */}
         <button
           type="button"
           onClick={() => {
+            if (!activeCashSession) {
+              setOpenSessionError(null);
+              setShowOpenSessionModal(true);
+              return;
+            }
             setErrorMessage(null);
             setPaymentReference('');
             loadPaymentChannels();
             setShowPaymentModal(true);
           }}
-          disabled={cart.length === 0}
-          className={`w-full py-3 px-4 rounded-lg font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all cursor-pointer ${
-            cart.length === 0
+          disabled={cart.length === 0 || !activeCashSession || isCheckingSession}
+          className={`w-full py-3 px-4 rounded-lg font-medium text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-all ${
+            cart.length === 0 || !activeCashSession || isCheckingSession
               ? 'bg-[#E5E0D8] text-[#8C8275] cursor-not-allowed'
-              : 'bg-[#1A1A1A] text-[#F9F8F6] hover:bg-[#1C4E3D] shadow-sm'
+              : 'bg-[#1A1A1A] text-[#F9F8F6] hover:bg-[#1C4E3D] shadow-sm cursor-pointer'
           }`}
         >
           <CreditCard className="w-4 h-4" />
-          <span className="font-mono tabular-nums">Process Payment ({formatCurrency(grandTotal)})</span>
+          <span className="font-mono tabular-nums">
+            {!isCheckingSession && !activeCashSession
+              ? 'Session Closed — Open to Pay'
+              : `Process Payment (${formatCurrency(grandTotal)})`}
+          </span>
         </button>
       </div>
     </>
   );
 
   return (
-    <div className="min-h-full lg:h-[calc(100vh-45px)] flex flex-col lg:flex-row overflow-x-hidden lg:overflow-hidden bg-[#F9F8F6]">
+    <div className="min-h-full lg:h-[calc(100vh-45px)] flex flex-col overflow-x-hidden lg:overflow-hidden bg-[#F9F8F6]">
+      {/* POS Cash Session Guardrail Warning Banner */}
+      {!isCheckingSession && !activeCashSession && (
+        <div
+          role="alert"
+          className="bg-[#FEF7E6] border-b border-[#F3D89B] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0 text-xs text-[#784A06]"
+        >
+          <div className="flex items-center gap-2 font-sans">
+            <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0" />
+            <span className="font-semibold">No cash session open</span>
+            <button
+              type="button"
+              onClick={() => {
+                setOpenSessionError(null);
+                setShowOpenSessionModal(true);
+              }}
+              className="underline font-semibold text-[#784A06] hover:text-[#451A03] cursor-pointer ml-1.5"
+            >
+              Open Session
+            </button>
+          </div>
+          <span className="hidden sm:inline text-[11px] text-[#92400E]">
+            POS checkout is blocked until a cash session is opened.
+          </span>
+        </div>
+      )}
+
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0 lg:overflow-hidden">
       {/* ============================================================== */}
       {/* LEFT SECTION: Catalog, Categories, Barcode Scan, Product Cards */}
       {/* ============================================================== */}
@@ -1098,8 +1219,12 @@ export function PosView() {
             {/* Confirm Payment CTA */}
             <button
               onClick={handleConfirmPayment}
-              disabled={isCheckingOut}
-              className="w-full py-3 bg-[#B89B65] hover:bg-[#9E7E45] text-white font-medium text-xs uppercase tracking-wider rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 cursor-pointer"
+              disabled={isCheckingOut || !activeCashSession}
+              className={`w-full py-3 font-medium text-xs uppercase tracking-wider rounded-lg shadow-sm transition-all flex items-center justify-center gap-2 ${
+                !activeCashSession || isCheckingOut
+                  ? 'bg-[#E5E0D8] text-[#8C8275] cursor-not-allowed'
+                  : 'bg-[#B89B65] hover:bg-[#9E7E45] text-white cursor-pointer'
+              }`}
             >
               {isCheckingOut ? (
                 <>
@@ -1238,6 +1363,91 @@ export function PosView() {
           </div>
         </div>
       )}
+
+      {/* ============================================================== */}
+      {/* MODAL: Open Cash Session (Inline POS Guardrail Resolution)     */}
+      {/* ============================================================== */}
+      {showOpenSessionModal && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl border border-[#E5E0D8] max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start justify-between border-b border-[#E5E0D8] pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#EAF3EE] text-[#1C4E3D] flex items-center justify-center shrink-0">
+                  <Wallet className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-sans text-base font-semibold text-[#1A1A1A]">Open Cash Session</h3>
+                  <p className="text-[11px] text-[#716D66]">
+                    Record starting cash float to enable POS checkout.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowOpenSessionModal(false)}
+                className="text-[#716D66] hover:text-[#1A1A1A] p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {openSessionError && (
+              <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{openSessionError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleOpenCashSessionSubmit} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-[#1A1A1A] mb-1">
+                  Opening Float (ETB) *
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  required
+                  value={openingFloatInput}
+                  onChange={e => setOpeningFloatInput(e.target.value)}
+                  className="w-full p-2.5 border border-[#E5E0D8] rounded-lg font-mono tabular-nums text-sm font-semibold text-[#1A1A1A] focus:outline-none focus:border-[#1C4E3D]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#1A1A1A] mb-1">
+                  Notes (optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Morning shift opening register count"
+                  value={openSessionNotes}
+                  onChange={e => setOpenSessionNotes(e.target.value)}
+                  className="w-full p-2.5 border border-[#E5E0D8] rounded-lg text-xs text-[#1A1A1A] focus:outline-none focus:border-[#1C4E3D]"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#E5E0D8]">
+                <button
+                  type="button"
+                  onClick={() => setShowOpenSessionModal(false)}
+                  className="px-4 py-2 border border-[#E5E0D8] rounded-lg text-xs font-medium text-[#59554F] hover:bg-[#F9F8F6] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isOpeningSession}
+                  className="px-4 py-2 bg-[#1C4E3D] hover:bg-[#143B2E] text-white rounded-lg text-xs font-medium transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isOpeningSession ? 'Opening...' : 'Open Session'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      </div>
     </div>
   );
 }

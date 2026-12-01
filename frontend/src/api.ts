@@ -306,14 +306,20 @@ export const api = {
   }),
 
   // Sales
-  getSales: (params?: { startDate?: string; endDate?: string; cashierId?: string; paymentMethod?: string; status?: string; search?: string; limit?: number }) => {
+  getSales: (params?: { period?: string; startDate?: string; endDate?: string; cashierId?: string; paymentMethod?: string; status?: string; search?: string; limit?: number }) => {
     return request<Sale[]>(`/api/sales${buildQueryString(params)}`);
+  },
+
+  getSalesLedger: (params?: { period?: string; startDate?: string; endDate?: string; cashierId?: string; paymentMethod?: string; status?: string; search?: string; limit?: number }) => {
+    return request<{ sales: Sale[]; kpis: { total_sales: number; revenue: number; items_sold: number; avg_transaction: number } }>(
+      `/api/sales${buildQueryString({ ...params, includeSummary: '1' })}`
+    );
   },
 
   getSaleDetails: (id: string) =>
     request<{ sale: Sale; items: any[]; payments: any[]; refunds: any[] }>(`/api/sales/${id}`),
 
-  refundSale: (id: string, data: { items?: any[]; reason: string; refund_amount?: number }) =>
+  refundSale: (id: string, data: { items?: any[]; reason: string; refund_amount?: number; restock?: boolean }) =>
     request<any>(`/api/sales/${id}/refund`, { method: 'POST', body: JSON.stringify(data) }),
 
   // Customers
@@ -340,7 +346,7 @@ export const api = {
     request<Supplier>(`/api/suppliers/${id}/toggle-active`, { method: 'PATCH' }),
 
   getWhatToOrder: () =>
-    request<{ low_stock_products: any[]; customer_requests: any[] }>('/api/suppliers/what-to-order'),
+    request<{ low_stock_products: LowStockOrderSuggestion[]; customer_requests: CustomerRequestItem[] }>('/api/suppliers/what-to-order'),
   getWhoIOwe: () =>
     request<{ you_owe_total: number; past_due_total: number; suppliers: any[] }>('/api/suppliers/who-i-owe'),
   createCustomerRequest: (data: { item_name: string; notes?: string }) =>

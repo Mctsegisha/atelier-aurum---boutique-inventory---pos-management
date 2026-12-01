@@ -23,7 +23,8 @@ export class SuppliersService {
       address: body.address,
       productsSupplied: body.products_supplied,
       tin: body.tin,
-      accountNumber: body.account_number
+      accountNumber: body.account_number,
+      leadTimeDays: body.lead_time_days !== undefined ? Number(body.lead_time_days) : 7
     });
     auditService.log(user.id, 'CREATE_SUPPLIER', 'SUPPLIER', id, { company_name: body.company_name });
     return created;

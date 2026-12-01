@@ -1,4 +1,10 @@
 import { db } from '../../database/connection.js';
+import {
+  STORE_TIMEZONE,
+  getCanonicalNetLineSql,
+  computeReplenishmentMetrics,
+  roundCurrency
+} from '../reports/reports.helpers.js';
 
 export class SuppliersRepository {
   public getAll() {
@@ -32,6 +38,7 @@ export class SuppliersRepository {
       return {
         ...s,
         is_active: Number(s.is_active ?? 1),
+        lead_time_days: Number(s.lead_time_days ?? 7),
         balance_due: Math.round(Number(s.balance_due || 0) * 100) / 100,
         orders_count: Number(s.orders_count || 0),
         total_spent: Math.round(Number(s.total_spent || 0) * 100) / 100,
@@ -54,10 +61,11 @@ export class SuppliersRepository {
     productsSupplied?: string | null;
     tin?: string | null;
     accountNumber?: string | null;
+    leadTimeDays?: number;
   }) {
     db.prepare(`
-      INSERT INTO suppliers (id, company_name, contact_person, phone, email, address, products_supplied, tin, account_number, is_active, balance_due)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0.0)
+      INSERT INTO suppliers (id, company_name, contact_person, phone, email, address, products_supplied, tin, account_number, lead_time_days, is_active, balance_due)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0.0)
     `).run(
       data.id,
       data.companyName,
@@ -67,7 +75,8 @@ export class SuppliersRepository {
       data.address || null,
       data.productsSupplied || null,
       data.tin || null,
-      data.accountNumber || null
+      data.accountNumber || null,
+      data.leadTimeDays !== undefined ? Number(data.leadTimeDays) : 7
     );
     return this.getById(data.id);
   }
@@ -90,6 +99,7 @@ export class SuppliersRepository {
         products_supplied = ?,
         tin = ?,
         account_number = ?,
+        lead_time_days = ?,
         is_active = ?,
         balance_due = ?
       WHERE id = ?
@@ -102,6 +112,7 @@ export class SuppliersRepository {
       data.products_supplied !== undefined ? (data.products_supplied || null) : existing.products_supplied,
       data.tin !== undefined ? (data.tin || null) : existing.tin,
       data.account_number !== undefined ? (data.account_number || null) : existing.account_number,
+      data.lead_time_days !== undefined ? Number(data.lead_time_days) : Number(existing.lead_time_days ?? 7),
       nextActive,
       data.balance_due !== undefined ? Number(data.balance_due) : Number(existing.balance_due || 0),
       id
@@ -200,41 +211,135 @@ export class SuppliersRepository {
   }
 
   public getWhatToOrder() {
-    const lowStockRows = db.prepare(`
+    const storeTodayExpr = `(CURRENT_TIMESTAMP AT TIME ZONE '${STORE_TIMEZONE}')::date`;
+    const localSaleDateExpr = `(s.created_at AT TIME ZONE '${STORE_TIMEZONE}')::date`;
+    const { netQtyExpr, validSaleFilter } = getCanonicalNetLineSql('s', 'si', 'pv2', 'p2');
+
+    const rows = db.prepare(`
+      WITH usable_stock AS (
+        SELECT
+          pv.product_id,
+          COALESCE(SUM(
+            CASE
+              WHEN (inv.expiry_date IS NULL OR inv.expiry_date > ${storeTodayExpr})
+                AND (pv.expiry_date IS NULL OR pv.expiry_date > ${storeTodayExpr})
+              THEN COALESCE(inv.quantity, 0)
+              ELSE 0
+            END
+          ), 0) as on_hand,
+          MIN(pv.id) as default_variant_id,
+          MIN(pv.sku) as sku
+        FROM product_variants pv
+        LEFT JOIN inventory inv ON inv.variant_id = pv.id
+        GROUP BY pv.product_id
+      ),
+      sales_60d AS (
+        SELECT
+          pv2.product_id,
+          COALESCE(SUM(${netQtyExpr}), 0) as net_units_sold_60d
+        FROM sale_items si
+        JOIN sales s ON si.sale_id = s.id
+        JOIN product_variants pv2 ON si.variant_id = pv2.id
+        JOIN products p2 ON pv2.product_id = p2.id
+        WHERE ${localSaleDateExpr} >= (${storeTodayExpr} - INTERVAL '59 days')::date
+          AND ${validSaleFilter}
+        GROUP BY pv2.product_id
+      ),
+      latest_po_supplier AS (
+        SELECT DISTINCT ON (pv3.product_id)
+          pv3.product_id,
+          sup3.id as supplier_id,
+          sup3.company_name as supplier_name,
+          COALESCE(sup3.lead_time_days, 7) as lead_time_days
+        FROM purchase_order_items poi
+        JOIN purchase_orders po ON poi.po_id = po.id
+        JOIN suppliers sup3 ON po.supplier_id = sup3.id
+        JOIN product_variants pv3 ON poi.variant_id = pv3.id
+        WHERE po.status != 'cancelled'
+        ORDER BY pv3.product_id, po.created_at DESC
+      )
       SELECT
         p.id as product_id,
         p.name as product_name,
         COALESCE(p.min_stock_level, 5) as low_stock_limit,
         COALESCE(p.selling_price, 0) as selling_price,
         COALESCE(p.purchase_price, 0) as purchase_price,
-        COALESCE(SUM(inv.quantity), 0) as on_hand,
-        MIN(pv.id) as default_variant_id,
-        MIN(pv.sku) as sku
+        GREATEST(1, COALESCE(p.pack_size, 1)) as pack_size,
+        COALESCE(NULLIF(TRIM(p.pack_unit), ''), 'units') as pack_unit,
+        COALESCE(us.on_hand, 0) as on_hand,
+        us.default_variant_id,
+        us.sku,
+        COALESCE(s60.net_units_sold_60d, 0) as net_units_sold_60d,
+        COALESCE(sup.id, lps.supplier_id) as supplier_id,
+        COALESCE(sup.company_name, lps.supplier_name) as supplier_name,
+        COALESCE(sup.lead_time_days, lps.lead_time_days, 7) as lead_time_days
       FROM products p
-      LEFT JOIN product_variants pv ON pv.product_id = p.id
-      LEFT JOIN inventory inv ON inv.variant_id = pv.id
+      LEFT JOIN usable_stock us ON us.product_id = p.id
+      LEFT JOIN sales_60d s60 ON s60.product_id = p.id
+      LEFT JOIN suppliers sup ON p.supplier_id = sup.id
+      LEFT JOIN latest_po_supplier lps ON lps.product_id = p.id
       WHERE p.status = 'active'
-      GROUP BY p.id, p.name, p.min_stock_level, p.selling_price, p.purchase_price
-      HAVING COALESCE(SUM(inv.quantity), 0) <= COALESCE(p.min_stock_level, 5)
-      ORDER BY COALESCE(SUM(inv.quantity), 0) ASC, p.name ASC
+      ORDER BY p.name ASC
     `).all() as any[];
 
-    const low_stock_products = lowStockRows.map(r => {
-      const onHand = Number(r.on_hand || 0);
-      const limit = Math.max(1, Number(r.low_stock_limit || 5));
-      const suggestedOrder = Math.max(1, limit * 2 - onHand);
-      return {
-        product_id: r.product_id,
-        product_name: r.product_name,
-        default_variant_id: r.default_variant_id,
-        sku: r.sku,
-        on_hand: onHand,
-        low_stock_limit: limit,
-        suggested_order: suggestedOrder,
-        selling_price: Number(r.selling_price || 0),
-        purchase_price: Number(r.purchase_price || 0)
-      };
-    });
+    const low_stock_products = rows
+      .map(r => {
+        const onHand = Number(r.on_hand || 0);
+        const lowStockLimit = Math.max(0, Number(r.low_stock_limit ?? 5));
+        const netSold60d = Math.max(0, Number(r.net_units_sold_60d || 0));
+        const leadTimeDays = Math.max(0, Number(r.lead_time_days ?? 7));
+        const packSize = Math.max(1, Number(r.pack_size || 1));
+        const packUnit = String(r.pack_unit || 'units');
+
+        const metrics = computeReplenishmentMetrics({
+          onHandUnits: onHand,
+          netUnitsSoldLast60Days: netSold60d,
+          leadTimeDays,
+          packSize
+        });
+
+        let status: 'out_of_stock' | 'critical' | 'getting_low' = 'getting_low';
+        if (onHand <= 0) {
+          status = 'out_of_stock';
+        } else if (metrics.coverLeftDays !== null && metrics.coverLeftDays <= leadTimeDays) {
+          status = 'critical';
+        }
+
+        return {
+          product_id: r.product_id,
+          product_name: r.product_name,
+          default_variant_id: r.default_variant_id,
+          sku: r.sku,
+          on_hand: onHand,
+          low_stock_limit: lowStockLimit,
+          sold_60d: netSold60d,
+          sells_per_day: metrics.sellsPerDay,
+          cover_left_days: metrics.coverLeftDays,
+          target_cover_days: metrics.targetCoverDays,
+          target_stock_units: metrics.targetStockUnits,
+          lead_time_days: leadTimeDays,
+          supplier_id: r.supplier_id || null,
+          supplier_name: r.supplier_name || null,
+          pack_size: packSize,
+          pack_unit: packUnit,
+          order_needed_units: metrics.orderNeededUnits,
+          order_packs: metrics.orderPacks,
+          suggested_order: metrics.orderNeededUnits,
+          status,
+          selling_price: roundCurrency(r.selling_price),
+          purchase_price: roundCurrency(r.purchase_price)
+        };
+      })
+      .filter(item => item.order_needed_units > 0 || item.on_hand <= item.low_stock_limit)
+      .sort((a, b) => {
+        if (a.on_hand <= 0 && b.on_hand > 0) return -1;
+        if (b.on_hand <= 0 && a.on_hand > 0) return 1;
+        const aCover = a.cover_left_days ?? 999999;
+        const bCover = b.cover_left_days ?? 999999;
+        if (aCover !== bCover) return aCover - bCover;
+        if (b.order_needed_units !== a.order_needed_units) return b.order_needed_units - a.order_needed_units;
+        return a.product_name.localeCompare(b.product_name);
+      });
 
     const customer_requests = db.prepare(`
       SELECT * FROM customer_requests

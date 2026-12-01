@@ -12,7 +12,7 @@ export class CashSessionsService {
     const session = this.repo.getActiveSession();
     if (!session) return null;
 
-    const liveSales = this.repo.aggregateSalesSince(session.opened_at);
+    const liveSales = this.repo.aggregateSalesSince(session.opened_at, session.id);
     const openingFloat = Number(session.opening_float || 0);
     const cashSales = liveSales.cash_sales;
     const telebirrSales = liveSales.telebirr_sales;
@@ -105,7 +105,7 @@ export class CashSessionsService {
       throw new BadRequestError('This cash session is already closed.');
     }
 
-    const liveSales = this.repo.aggregateSalesSince(targetSession.opened_at);
+    const liveSales = this.repo.aggregateSalesSince(targetSession.opened_at, targetSession.id);
     const openingFloat = Number(targetSession.opening_float || 0);
     const cashSales = liveSales.cash_sales;
     const telebirrSales = liveSales.telebirr_sales;

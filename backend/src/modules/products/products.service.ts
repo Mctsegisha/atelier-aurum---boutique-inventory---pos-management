@@ -152,6 +152,8 @@ export class ProductsService {
       tax_rate = 0.15,
       min_stock_level = 5,
       dead_stock_days = 60,
+      pack_size = 1,
+      pack_unit = 'units',
       image_url,
       is_simple = 0,
       season,
@@ -180,9 +182,9 @@ export class ProductsService {
         INSERT INTO products (
           id, name, slug, description, category_id, subcategory_id, brand_id, supplier_id,
           purchase_price, selling_price, wholesale_price, tax_rate, min_stock_level, dead_stock_days,
-          image_url, status, is_simple, season, collection, gender, material, attributes,
+          pack_size, pack_unit, image_url, status, is_simple, season, collection, gender, material, attributes,
           created_by, approved_by, approved_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       `).run(
         productId,
         name.trim(),
@@ -198,6 +200,8 @@ export class ProductsService {
         Number(tax_rate) !== undefined && !isNaN(Number(tax_rate)) ? Number(tax_rate) : 0.15,
         Number(min_stock_level) || 5,
         Number(dead_stock_days) || 60,
+        Math.max(1, Number(pack_size) || 1),
+        (pack_unit && String(pack_unit).trim()) || 'units',
         image_url || null,
         initialStatus,
         Number(is_simple) ? 1 : 0,
@@ -365,6 +369,8 @@ export class ProductsService {
       tax_rate = existing.tax_rate,
       min_stock_level = existing.min_stock_level,
       dead_stock_days = existing.dead_stock_days ?? 60,
+      pack_size = existing.pack_size ?? 1,
+      pack_unit = existing.pack_unit ?? 'units',
       image_url = existing.image_url,
       status = existing.status,
       is_simple = existing.is_simple,
@@ -383,7 +389,7 @@ export class ProductsService {
         UPDATE products SET
           name = ?, description = ?, category_id = ?, subcategory_id = ?, brand_id = ?,
           supplier_id = ?, purchase_price = ?, selling_price = ?, wholesale_price = ?,
-          tax_rate = ?, min_stock_level = ?, dead_stock_days = ?, image_url = ?, status = ?, is_simple = ?,
+          tax_rate = ?, min_stock_level = ?, dead_stock_days = ?, pack_size = ?, pack_unit = ?, image_url = ?, status = ?, is_simple = ?,
           season = ?, collection = ?, gender = ?, material = ?, attributes = ?, updated_at = CURRENT_TIMESTAMP
         WHERE id = ?
       `).run(
@@ -399,6 +405,8 @@ export class ProductsService {
         Number(tax_rate),
         Number(min_stock_level),
         Number(dead_stock_days) || 60,
+        Math.max(1, Number(pack_size) || 1),
+        (pack_unit && String(pack_unit).trim()) || 'units',
         image_url || null,
         status,
         Number(is_simple) ? 1 : 0,

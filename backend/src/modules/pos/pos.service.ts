@@ -1,6 +1,6 @@
 import { PosRepository, posRepository, VariantStockRecord } from './pos.repository.js';
 import { CheckoutInput } from './pos.schemas.js';
-import { BadRequestError } from '../../errors/AppError.js';
+import { BadRequestError, ConflictError } from '../../errors/AppError.js';
 import { generateId, generateReceiptNumber } from '../../utils/idGenerator.js';
 import { auditService } from '../audit/audit.service.js';
 
@@ -19,6 +19,11 @@ export class PosService {
           items: existing.items
         };
       }
+    }
+
+    const activeSessionPrecheck = this.repo.getActiveCashSession();
+    if (!activeSessionPrecheck) {
+      throw new ConflictError('No cash session is open. Open a cash session before processing POS sales.');
     }
 
     const businessSettings = this.repo.getBusinessSettings();
@@ -104,6 +109,12 @@ export class PosService {
 
     // 4. Atomic Database Execution
     const result = this.repo.executeTransaction(() => {
+      // Re-verify open cash session inside atomic transaction so stale state or concurrent close cannot slip through
+      const activeCashSession = this.repo.getActiveCashSession();
+      if (!activeCashSession) {
+        throw new ConflictError('No cash session is open. Open a cash session before processing POS sales.');
+      }
+
       // Insert Sale
       this.repo.insertSale({
         id: saleId,
@@ -120,6 +131,7 @@ export class PosService {
         paymentChannelId: resolvedChannel?.id || null,
         paymentChannelName: resolvedChannel?.name || effectivePaymentMethod,
         paymentReference: effectiveReference,
+        cashSessionId: activeCashSession.id,
         notes: input.notes || null,
         idempotencyKey: input.idempotency_key || null
       });
@@ -182,12 +194,14 @@ export class PosService {
       return {
         saleId,
         receiptNumber,
+        cashSessionId: activeCashSession.id,
         totalAmount: grandTotalCents / 100
       };
     });
 
     auditService.log(cashierId, 'POS_CHECKOUT', 'SALE', saleId, {
       receiptNumber,
+      cashSessionId: result.cashSessionId,
       total: grandTotalCents / 100,
       include_vat: shouldIncludeVat,
       vat_amount: taxCents / 100

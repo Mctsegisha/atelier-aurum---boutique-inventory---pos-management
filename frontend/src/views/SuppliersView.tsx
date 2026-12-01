@@ -112,6 +112,7 @@ export function SuppliersView() {
   const [supPhone, setSupPhone] = useState<string>('');
   const [supTin, setSupTin] = useState<string>('');
   const [supAccountNumber, setSupAccountNumber] = useState<string>('');
+  const [supLeadTimeDays, setSupLeadTimeDays] = useState<string>('7');
   const [showMoreContact, setShowMoreContact] = useState<boolean>(true);
   const [supContactPerson, setSupContactPerson] = useState<string>('');
   const [supEmail, setSupEmail] = useState<string>('');
@@ -236,6 +237,7 @@ export function SuppliersView() {
     setSupPhone('');
     setSupTin('');
     setSupAccountNumber('');
+    setSupLeadTimeDays('7');
     setSupContactPerson('');
     setSupEmail('');
     setSupAddress('');
@@ -249,6 +251,7 @@ export function SuppliersView() {
     setSupPhone(s.phone || '');
     setSupTin(s.tin || '');
     setSupAccountNumber(s.account_number || '');
+    setSupLeadTimeDays(String(s.lead_time_days ?? 7));
     setSupContactPerson(s.contact_person || '');
     setSupEmail(s.email || '');
     setSupAddress(s.address || '');
@@ -267,6 +270,7 @@ export function SuppliersView() {
         phone: supPhone.trim() || null,
         tin: supTin.trim() || null,
         account_number: supAccountNumber.trim() || null,
+        lead_time_days: Math.max(0, parseInt(supLeadTimeDays || '7', 10) || 0),
         contact_person: supContactPerson.trim() || null,
         email: supEmail.trim() || null,
         address: supAddress.trim() || null
@@ -1315,7 +1319,7 @@ export function SuppliersView() {
         <div className="space-y-6">
           <div className="space-y-2.5">
             <p className="text-xs text-[#716D66]">
-              Products currently at or below their configured low-stock threshold. Suggested order quantities replenish stock to target levels.
+              From the last 60 days of sales, covering the next 30 days plus the wait for delivery. Quantities are in the packs you buy in.
             </p>
             <div className="bg-white border border-[#E5E0D8] rounded-xl overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
@@ -1324,39 +1328,100 @@ export function SuppliersView() {
                     <tr>
                       <th className="py-3 px-4">PRODUCT</th>
                       <th className="py-3 px-4 text-right">ON HAND</th>
-                      <th className="py-3 px-4 text-right">LOW STOCK LIMIT</th>
+                      <th className="py-3 px-4 text-right">SELLS / DAY</th>
+                      <th className="py-3 px-4 text-right">COVER LEFT</th>
                       <th className="py-3 px-4 text-right">ORDER</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F0EDE8]">
                     {isLoading ? (
-                      <SkeletonTableRows cols={4} rows={4} />
+                      <SkeletonTableRows cols={5} rows={4} />
                     ) : lowStockSuggestions.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="py-10 text-center text-[#716D66]">
-                          All active products are above their low-stock thresholds.
+                        <td colSpan={5} className="py-10 text-center text-[#716D66]">
+                          All active products have sufficient stock cover for the next 30 days plus delivery lead time.
                         </td>
                       </tr>
                     ) : (
-                      lowStockSuggestions.map(item => (
-                        <tr key={item.product_id} className="hover:bg-[#FAF9F7]">
-                          <td className="py-3 px-4">
-                            <p className="font-semibold text-[#1A1A1A]">{item.product_name}</p>
-                            <span className="text-[11px] text-[#716D66]">
-                              {item.on_hand <= 0 ? 'Out of stock' : 'Getting low'}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-[#1A1A1A]">
-                            {item.on_hand}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono tabular-nums text-[#59554F]">
-                            {item.low_stock_limit}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold text-[#1C4E3D]">
-                            {item.suggested_order} units
-                          </td>
-                        </tr>
-                      ))
+                      lowStockSuggestions.map(item => {
+                        const sellsPerDay = Number(item.sells_per_day ?? 0);
+                        const coverLeft = item.cover_left_days;
+                        const packSize = Math.max(1, Number(item.pack_size || 1));
+                        const packUnit = item.pack_unit || 'units';
+                        const orderUnits = Number(item.order_needed_units ?? item.suggested_order ?? 0);
+                        const orderPacks = Number(item.order_packs ?? (orderUnits > 0 ? Math.ceil(orderUnits / packSize) : 0));
+                        const statusLabel =
+                          item.status === 'out_of_stock' || item.on_hand <= 0
+                            ? 'Out of stock'
+                            : item.status === 'critical'
+                            ? 'Critical — below lead time'
+                            : 'Getting low';
+                        const statusColor =
+                          item.on_hand <= 0 || item.status === 'critical'
+                            ? 'text-rose-700 bg-rose-50 border-rose-200'
+                            : 'text-amber-800 bg-amber-50 border-amber-200';
+
+                        return (
+                          <tr key={item.product_id} className="hover:bg-[#FAF9F7]">
+                            <td className="py-3 px-4">
+                              <p className="font-semibold text-[#1A1A1A]">{item.product_name}</p>
+                              <div className="flex flex-wrap items-center gap-2 mt-1">
+                                <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${statusColor}`}>
+                                  {statusLabel}
+                                </span>
+                                <span className="text-[11px] text-[#716D66]">
+                                  {item.supplier_name
+                                    ? `${item.supplier_name} · ${item.lead_time_days ?? 7}d delivery`
+                                    : `Default ${item.lead_time_days ?? 7}d delivery`}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono tabular-nums font-medium text-[#1A1A1A] whitespace-nowrap">
+                              <span>{item.on_hand}</span>
+                              <span className="text-[11px] text-[#716D66] block">units</span>
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono tabular-nums text-[#59554F] whitespace-nowrap">
+                              <span>{sellsPerDay.toFixed(2)}</span>
+                              <span className="text-[10px] text-[#8C8275] block">
+                                {item.sold_60d ?? 0} sold / 60d
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+                              {coverLeft !== null && coverLeft !== undefined ? (
+                                <>
+                                  <span className={coverLeft <= (item.lead_time_days ?? 7) ? 'text-rose-700 font-semibold' : 'text-[#1A1A1A] font-medium'}>
+                                    {Number(coverLeft).toFixed(1)}d
+                                  </span>
+                                  <span className="text-[10px] text-[#8C8275] block">
+                                    Target {item.target_cover_days ?? 37}d
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="text-[11px] font-sans text-[#8C8275]">No recent sales</span>
+                              )}
+                            </td>
+                            <td className="py-3 px-4 text-right font-mono tabular-nums whitespace-nowrap">
+                              {orderUnits > 0 ? (
+                                <>
+                                  <span className="font-semibold text-[#1C4E3D] block">
+                                    {orderPacks} {packUnit}
+                                  </span>
+                                  <span className="text-[11px] text-[#716D66] block">
+                                    {orderUnits} units{packSize > 1 ? ` (${packSize}/pack)` : ''}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span className="font-semibold text-[#59554F] block">0 {packUnit}</span>
+                                  <span className="text-[10px] text-[#8C8275] block">
+                                    Min limit: {item.low_stock_limit} units
+                                  </span>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -1706,15 +1771,30 @@ export function SuppliersView() {
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-[#1A1A1A] mb-1">Phone</label>
-                <input
-                  type="text"
-                  placeholder="Phone number"
-                  value={supPhone}
-                  onChange={e => setSupPhone(e.target.value)}
-                  className="w-full p-2.5 border border-[#E5E0D8] rounded-lg font-mono focus:outline-none focus:border-[#1C4E3D]"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#1A1A1A] mb-1">Phone</label>
+                  <input
+                    type="text"
+                    placeholder="Phone number"
+                    value={supPhone}
+                    onChange={e => setSupPhone(e.target.value)}
+                    className="w-full p-2.5 border border-[#E5E0D8] rounded-lg font-mono focus:outline-none focus:border-[#1C4E3D]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#1A1A1A] mb-1">Lead Time (days)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="365"
+                    step="1"
+                    placeholder="7"
+                    value={supLeadTimeDays}
+                    onChange={e => setSupLeadTimeDays(e.target.value)}
+                    className="w-full p-2.5 border border-[#E5E0D8] rounded-lg font-mono tabular-nums focus:outline-none focus:border-[#1C4E3D]"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

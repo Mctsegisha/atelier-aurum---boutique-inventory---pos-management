@@ -86,6 +86,8 @@ export function ProductsView() {
   const [formTaxRate, setFormTaxRate] = useState<number>(0.15);
   const [formMinStock, setFormMinStock] = useState<number>(3);
   const [formDeadStockDays, setFormDeadStockDays] = useState<number>(60);
+  const [formPackSize, setFormPackSize] = useState<number>(1);
+  const [formPackUnit, setFormPackUnit] = useState<string>('units');
   const [formImageUrl, setFormImageUrl] = useState<string>('');
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
 
@@ -346,6 +348,8 @@ export function ProductsView() {
     setFormTaxRate(p.tax_rate !== undefined && p.tax_rate !== null ? Number(p.tax_rate) : 0.15);
     setFormMinStock(p.min_stock_level || 3);
     setFormDeadStockDays((p as any).dead_stock_days || 60);
+    setFormPackSize(Math.max(1, Number((p as any).pack_size || 1)));
+    setFormPackUnit(String((p as any).pack_unit || 'units'));
     setFormImageUrl(p.image_url || '');
     setFormStatus('active');
     setFormIsSimple(Boolean(p.is_simple));
@@ -450,6 +454,8 @@ export function ProductsView() {
     setFormTaxRate(product.tax_rate !== undefined && product.tax_rate !== null ? Number(product.tax_rate) : 0.15);
     setFormMinStock(product.min_stock_level || 3);
     setFormDeadStockDays((product as any).dead_stock_days || 60);
+    setFormPackSize(Math.max(1, Number((product as any).pack_size || 1)));
+    setFormPackUnit(String((product as any).pack_unit || 'units'));
     setFormImageUrl(product.image_url || '');
     setFormStatus(product.status || 'active');
     setFormIsSimple(Boolean(product.is_simple));
@@ -538,13 +544,15 @@ export function ProductsView() {
       category_id: formCatId || null,
       subcategory_id: formSubcatId || null,
       brand_id: null,
-      supplier_id: null,
+      supplier_id: formSupplierId || null,
       purchase_price: Number(formPurchasePrice) || 0,
       selling_price: Number(formSellingPrice),
       wholesale_price: Number(formWholesalePrice) || 0,
       tax_rate: Number(formTaxRate),
       min_stock_level: Number(formMinStock) || 3,
       dead_stock_days: Number(formDeadStockDays) || 60,
+      pack_size: Math.max(1, Number(formPackSize) || 1),
+      pack_unit: formPackUnit.trim() || 'units',
       image_url: formImageUrl.trim(),
       status: role === 'admin' ? 'active' : (formStatus || 'active'),
       is_simple: formIsSimple ? 1 : 0,
@@ -1715,6 +1723,34 @@ export function ProductsView() {
                       <p className="text-[10px] text-amber-700 mt-1">
                         Flag as dead stock if no sale recorded within this many days.
                       </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4 pt-2 border-t border-amber-200/70">
+                    <div>
+                      <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                        Order Pack Size (units/pack)
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={formPackSize}
+                        onChange={e => setFormPackSize(Math.max(1, Number(e.target.value) || 1))}
+                        className="w-full p-2 bg-white border border-amber-200 rounded-lg text-xs font-mono tabular-nums text-[#1A1A1A] focus:outline-none focus:border-amber-400"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#1A1A1A] mb-1">
+                        Pack Unit Label
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="e.g. units, packs, boxes, tabletes"
+                        value={formPackUnit}
+                        onChange={e => setFormPackUnit(e.target.value)}
+                        className="w-full p-2 bg-white border border-amber-200 rounded-lg text-xs text-[#1A1A1A] focus:outline-none focus:border-amber-400"
+                      />
                     </div>
                   </div>
                 </div>

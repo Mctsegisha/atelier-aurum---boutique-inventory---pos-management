@@ -77,6 +77,15 @@ export class PosRepository {
     return db.prepare('SELECT * FROM payment_channels WHERE id = ?').get(id) as any;
   }
 
+  public getActiveCashSession() {
+    return db.prepare(`
+      SELECT * FROM cash_sessions
+      WHERE status = 'open'
+      ORDER BY opened_at DESC
+      LIMIT 1
+    `).get() as any;
+  }
+
   public insertSale(data: {
     id: string;
     receiptNumber: string;
@@ -92,6 +101,7 @@ export class PosRepository {
     paymentChannelId: string | null;
     paymentChannelName: string | null;
     paymentReference: string | null;
+    cashSessionId: string | null;
     notes: string | null;
     idempotencyKey: string | null;
   }): void {
@@ -99,8 +109,9 @@ export class PosRepository {
       INSERT INTO sales (
         id, receipt_number, cashier_id, customer_id, subtotal, discount_amount,
         discount_type, tax_rate, tax_amount, total_amount, payment_status,
-        payment_method, payment_channel_id, payment_channel_name, payment_reference, notes, idempotency_key, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        payment_method, payment_channel_id, payment_channel_name, payment_reference,
+        cash_session_id, notes, idempotency_key, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
     `).run(
       data.id,
       data.receiptNumber,
@@ -116,6 +127,7 @@ export class PosRepository {
       data.paymentChannelId,
       data.paymentChannelName,
       data.paymentReference,
+      data.cashSessionId,
       data.notes,
       data.idempotencyKey
     );

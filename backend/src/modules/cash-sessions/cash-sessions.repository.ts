@@ -75,7 +75,7 @@ export class CashSessionsRepository {
     return this.getById(data.id)!;
   }
 
-  public aggregateSalesSince(openedAt: string): LiveSalesSummary {
+  public aggregateSalesSince(openedAt: string, sessionId?: string): LiveSalesSummary {
     try {
       const row = db.prepare<{
         cash_sales: number | string | null;
@@ -83,19 +83,31 @@ export class CashSessionsRepository {
         total_sales: number | string | null;
       }>(`
         SELECT
-          COALESCE(SUM(CASE WHEN LOWER(payment_method) = 'cash' THEN total_amount ELSE 0 END), 0) as cash_sales,
-          COALESCE(SUM(CASE WHEN LOWER(payment_method) IN ('mobile', 'telebirr') THEN total_amount ELSE 0 END), 0) as telebirr_sales,
-          COALESCE(SUM(total_amount), 0) as total_sales
-        FROM sales
-        WHERE created_at >= ?
-          AND (is_refunded IS NULL OR is_refunded = 0)
-          AND (payment_status IS NULL OR payment_status != 'cancelled')
-      `).get(openedAt);
+          COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(pc.kind, '')) = 'cash_drawer'
+              OR (pc.id IS NULL AND LOWER(COALESCE(s.payment_channel_name, s.payment_method)) = 'cash')
+            THEN GREATEST(0, s.total_amount - COALESCE(s.refunded_amount, 0))
+            ELSE 0
+          END), 0) as cash_sales,
+          COALESCE(SUM(CASE
+            WHEN LOWER(COALESCE(pc.code, '')) = 'telebirr'
+              OR LOWER(COALESCE(s.payment_channel_name, s.payment_method)) IN ('mobile', 'telebirr')
+            THEN GREATEST(0, s.total_amount - COALESCE(s.refunded_amount, 0))
+            ELSE 0
+          END), 0) as telebirr_sales,
+          COALESCE(SUM(GREATEST(0, s.total_amount - COALESCE(s.refunded_amount, 0))), 0) as total_sales
+        FROM sales s
+        LEFT JOIN payment_channels pc ON s.payment_channel_id = pc.id
+        WHERE (
+          ${sessionId ? '(s.cash_session_id = ? OR (s.cash_session_id IS NULL AND s.created_at >= ?))' : 's.created_at >= ?'}
+        )
+          AND (s.payment_status IS NULL OR s.payment_status NOT IN ('voided', 'cancelled', 'refunded'))
+      `).get(...(sessionId ? [sessionId, openedAt] : [openedAt]));
 
       return {
-        cash_sales: Number(row?.cash_sales ?? 0),
-        telebirr_sales: Number(row?.telebirr_sales ?? 0),
-        total_sales: Number(row?.total_sales ?? 0)
+        cash_sales: Math.round(Number(row?.cash_sales ?? 0) * 100) / 100,
+        telebirr_sales: Math.round(Number(row?.telebirr_sales ?? 0) * 100) / 100,
+        total_sales: Math.round(Number(row?.total_sales ?? 0) * 100) / 100
       };
     } catch {
       return { cash_sales: 0, telebirr_sales: 0, total_sales: 0 };
