@@ -20,6 +20,7 @@ router.get('/channels', authenticateUser, validateRequest(channelsReportQuerySch
 router.get('/owed-to-us', authenticateUser, reportsController.getOwedToUsReport);
 router.post('/settle-credit', authenticateUser, validateRequest(settleCreditSchema), reportsController.settleCustomerCredit);
 router.get('/wastage', authenticateUser, validateRequest(wastageReportQuerySchema), reportsController.getWastageReport);
+router.get('/turnover', authenticateUser, validateRequest(dashboardQuerySchema), reportsController.getTurnoverReport);
 router.get('/dashboard', authenticateUser, validateRequest(dashboardQuerySchema), reportsController.getDashboard);
 
 export default router;

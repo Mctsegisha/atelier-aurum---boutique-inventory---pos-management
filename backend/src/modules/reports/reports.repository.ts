@@ -5,7 +5,8 @@ import {
   computeMarginPercent,
   getInclusivePeriodDays,
   formatHourLabel12h,
-  getCanonicalNetLineSql
+  getCanonicalNetLineSql,
+  classifyProductTurnover
 } from './reports.helpers.js';
 
 export interface DateFilterClause {
@@ -1100,83 +1101,149 @@ export class ReportsRepository {
     };
   }
 
-  public getSlowMovingStock() {
+  public getProductTurnoverData(
+    dateClause: DateFilterClause,
+    period = '30d',
+    startDate?: string,
+    endDate?: string
+  ) {
+    const storeTodayExpr = `(CURRENT_TIMESTAMP AT TIME ZONE '${STORE_TIMEZONE}')::date`;
+    const { netQtyExpr, netRevenueExpr, validSaleFilter } = getCanonicalNetLineSql('s', 'si', 'pv2', 'p2');
+    const inclusiveDays = getInclusivePeriodDays(period, startDate, endDate);
+    const periodBadge = period === 'custom' ? 'CUSTOM' : `${inclusiveDays}D`;
+
     const sql = `
-      SELECT
-        p.id as product_id,
-        p.name as product_name,
-        p.image_url,
-        COALESCE(c.name, 'Uncategorized') as category,
-        COALESCE(SUM(inv.quantity), 0) as stock_quantity,
-        COALESCE(p.selling_price, 0) as selling_price,
-        COALESCE(sales_30d.sold_qty, 0) as units_sold
-      FROM products p
-      JOIN product_variants pv ON pv.product_id = p.id
-      JOIN inventory inv ON inv.variant_id = pv.id
-      LEFT JOIN categories c ON p.category_id = c.id
-      LEFT JOIN (
-        SELECT pv2.product_id, SUM(si.quantity) as sold_qty
+      WITH usable_stock AS (
+        SELECT
+          pv.product_id,
+          COALESCE(SUM(
+            CASE
+              WHEN (inv.expiry_date IS NULL OR inv.expiry_date > ${storeTodayExpr})
+                AND (pv.expiry_date IS NULL OR pv.expiry_date > ${storeTodayExpr})
+              THEN COALESCE(inv.quantity, 0)
+              ELSE 0
+            END
+          ), 0) as stock_quantity
+        FROM product_variants pv
+        LEFT JOIN inventory inv ON inv.variant_id = pv.id
+        GROUP BY pv.product_id
+      ),
+      period_sales AS (
+        SELECT
+          pv2.product_id,
+          COALESCE(SUM(${netQtyExpr}), 0) as net_units_sold,
+          COALESCE(SUM(${netRevenueExpr}), 0)::numeric(14,2) as net_revenue
         FROM sale_items si
         JOIN sales s ON si.sale_id = s.id
         JOIN product_variants pv2 ON si.variant_id = pv2.id
-        WHERE s.created_at >= NOW() - INTERVAL '30 days'
-          AND (s.payment_status IS NULL OR s.payment_status NOT IN ('refunded', 'voided', 'cancelled'))
+        JOIN products p2 ON pv2.product_id = p2.id
+        WHERE ${dateClause.sql}
+          AND ${validSaleFilter}
         GROUP BY pv2.product_id
-      ) sales_30d ON sales_30d.product_id = p.id
-      WHERE p.status = 'active'
-      GROUP BY p.id, p.name, p.image_url, c.name, p.selling_price, sales_30d.sold_qty
-      HAVING COALESCE(SUM(inv.quantity), 0) > 0
-         AND (COALESCE(sales_30d.sold_qty, 0) = 0 OR (sales_30d.sold_qty <= 1 AND COALESCE(SUM(inv.quantity), 0) >= 5))
-      ORDER BY stock_quantity DESC
-      LIMIT 10
-    `;
-    const rows = db.prepare(sql).all() as any[];
-    return rows.map(r => ({
-      product_id: r.product_id,
-      product_name: r.product_name,
-      image_url: r.image_url,
-      category: r.category,
-      stock_quantity: Number(r.stock_quantity || 0),
-      selling_price: roundCurrency(r.selling_price),
-      units_sold: Number(r.units_sold || 0)
-    }));
-  }
-
-  public getFastMovingStock() {
-    const sql = `
+      ),
+      last_sale AS (
+        SELECT
+          pv3.product_id,
+          MAX(s3.created_at) as last_sale_at
+        FROM sale_items si3
+        JOIN sales s3 ON si3.sale_id = s3.id
+        JOIN product_variants pv3 ON si3.variant_id = pv3.id
+        WHERE (s3.payment_status IS NULL OR s3.payment_status NOT IN ('cancelled', 'voided', 'refunded'))
+        GROUP BY pv3.product_id
+      )
       SELECT
         p.id as product_id,
         p.name as product_name,
         p.image_url,
         COALESCE(c.name, 'Uncategorized') as category,
-        COALESCE((SELECT SUM(inv.quantity) FROM inventory inv JOIN product_variants pv2 ON inv.variant_id = pv2.id WHERE pv2.product_id = p.id), 0) as stock_quantity,
-        COALESCE(p.selling_price, 0) as selling_price,
-        COALESCE(SUM(si.quantity), 0) as units_sold,
-        COALESCE(SUM(si.total), 0)::numeric(14,2) as total_revenue
+        COALESCE(p.selling_price, 0)::numeric(14,2) as selling_price,
+        COALESCE(us.stock_quantity, 0) as stock_quantity,
+        COALESCE(ps.net_units_sold, 0) as units_sold,
+        COALESCE(ps.net_revenue, 0)::numeric(14,2) as total_revenue,
+        ls.last_sale_at
       FROM products p
-      JOIN product_variants pv ON pv.product_id = p.id
-      JOIN sale_items si ON si.variant_id = pv.id
-      JOIN sales s ON si.sale_id = s.id
       LEFT JOIN categories c ON p.category_id = c.id
+      LEFT JOIN usable_stock us ON us.product_id = p.id
+      LEFT JOIN period_sales ps ON ps.product_id = p.id
+      LEFT JOIN last_sale ls ON ls.product_id = p.id
       WHERE p.status = 'active'
-        AND s.created_at >= NOW() - INTERVAL '30 days'
-        AND (s.payment_status IS NULL OR s.payment_status NOT IN ('refunded', 'voided', 'cancelled'))
-      GROUP BY p.id, p.name, p.image_url, c.name, p.selling_price
-      HAVING COALESCE(SUM(si.quantity), 0) > 0
-      ORDER BY units_sold DESC, total_revenue DESC
-      LIMIT 10
     `;
-    const rows = db.prepare(sql).all() as any[];
-    return rows.map(r => ({
-      product_id: r.product_id,
-      product_name: r.product_name,
-      image_url: r.image_url,
-      category: r.category,
-      stock_quantity: Number(r.stock_quantity || 0),
-      selling_price: roundCurrency(r.selling_price),
-      units_sold: Number(r.units_sold || 0),
-      total_revenue: roundCurrency(r.total_revenue)
-    }));
+
+    const rows = db.prepare(sql).all(...dateClause.params) as any[];
+    const nowMs = Date.now();
+
+    const fastMovingStock: any[] = [];
+    const slowMovingStock: any[] = [];
+
+    for (const r of rows) {
+      const classified = classifyProductTurnover({
+        netUnitsSold: Number(r.units_sold || 0),
+        stockQuantity: Number(r.stock_quantity || 0),
+        netRevenue: Number(r.total_revenue || 0),
+        inclusiveDays
+      });
+
+      const lastSaleMs = r.last_sale_at ? new Date(r.last_sale_at).getTime() : null;
+      const daysSinceLastSale =
+        lastSaleMs && Number.isFinite(lastSaleMs)
+          ? Math.max(0, Math.floor((nowMs - lastSaleMs) / 86_400_000))
+          : null;
+
+      const item = {
+        product_id: r.product_id,
+        product_name: r.product_name,
+        image_url: r.image_url,
+        category: r.category,
+        stock_quantity: classified.stockQuantity,
+        selling_price: roundCurrency(r.selling_price),
+        units_sold: classified.netUnitsSold,
+        total_revenue: classified.netRevenue,
+        daily_sales_velocity: classified.dailySalesVelocity,
+        turnover_rate: classified.turnoverRate,
+        days_since_last_sale: daysSinceLastSale
+      };
+
+      if (classified.classification === 'fast') {
+        fastMovingStock.push(item);
+      } else if (classified.classification === 'slow') {
+        slowMovingStock.push(item);
+      }
+    }
+
+    fastMovingStock.sort((a, b) => {
+      if (b.units_sold !== a.units_sold) return b.units_sold - a.units_sold;
+      if (b.daily_sales_velocity !== a.daily_sales_velocity) return b.daily_sales_velocity - a.daily_sales_velocity;
+      if (b.total_revenue !== a.total_revenue) return b.total_revenue - a.total_revenue;
+      return a.product_name.localeCompare(b.product_name);
+    });
+
+    slowMovingStock.sort((a, b) => {
+      if (a.units_sold !== b.units_sold) return a.units_sold - b.units_sold;
+      const aDays = a.days_since_last_sale ?? 999999;
+      const bDays = b.days_since_last_sale ?? 999999;
+      if (bDays !== aDays) return bDays - aDays;
+      if (b.stock_quantity !== a.stock_quantity) return b.stock_quantity - a.stock_quantity;
+      return a.product_name.localeCompare(b.product_name);
+    });
+
+    return {
+      period_days: inclusiveDays,
+      period_badge: periodBadge,
+      fast_moving_count: fastMovingStock.length,
+      slow_moving_count: slowMovingStock.length,
+      fast_moving_stock: fastMovingStock,
+      slow_moving_stock: slowMovingStock
+    };
+  }
+
+  public getSlowMovingStock(dateClause?: DateFilterClause, period = '30d', startDate?: string, endDate?: string) {
+    const clause = dateClause || this.buildDateClause(period, startDate, endDate, 's');
+    return this.getProductTurnoverData(clause, period, startDate, endDate).slow_moving_stock;
+  }
+
+  public getFastMovingStock(dateClause?: DateFilterClause, period = '30d', startDate?: string, endDate?: string) {
+    const clause = dateClause || this.buildDateClause(period, startDate, endDate, 's');
+    return this.getProductTurnoverData(clause, period, startDate, endDate).fast_moving_stock;
   }
 
   public getRegisteredItemsSummary() {

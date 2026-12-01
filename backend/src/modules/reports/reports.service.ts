@@ -73,6 +73,11 @@ export class ReportsService {
     return this.repo.getWastageReportData(atRiskDays, period, startDate, endDate);
   }
 
+  public getTurnoverReport(period: string, startDate?: string, endDate?: string) {
+    const dateClause = this.repo.buildDateClause(period, startDate, endDate, 's');
+    return this.repo.getProductTurnoverData(dateClause, period, startDate, endDate);
+  }
+
   // ==========================================
   // BACKWARDS-COMPATIBLE DASHBOARD REPORT
   // ==========================================
@@ -114,10 +119,11 @@ export class ReportsService {
     const salesOverTime = this.repo.getSalesOverTime(dateClause);
     const recentSales = this.repo.getRecentSales(8);
 
-    // 5. Total Items Price, Slow-Moving, Fast-Moving & Registered Items Summary
+    // 5. Total Items Price, Dynamic Period Turnover (Slow-Moving & Fast-Moving), & Registered Items Summary
     const totalItemsData = this.repo.getTotalItemsPrice(dateClause);
-    const slowMovingStock = this.repo.getSlowMovingStock();
-    const fastMovingStock = this.repo.getFastMovingStock();
+    const turnoverData = this.repo.getProductTurnoverData(dateClause, period, startDate, endDate);
+    const slowMovingStock = turnoverData.slow_moving_stock;
+    const fastMovingStock = turnoverData.fast_moving_stock;
     const registeredItemsSummary = this.repo.getRegisteredItemsSummary();
 
     const stats = {
@@ -140,9 +146,11 @@ export class ReportsService {
       total_variants: generalStats.totalVariants,
       total_products: generalStats.totalProducts,
       low_stock_count: generalStats.lowStockCount,
-      slow_moving_count: generalStats.slowMovingCount,
-      slowMovingCount: generalStats.slowMovingCount,
-      fast_moving_count: generalStats.fastMovingCount,
+      slow_moving_count: turnoverData.slow_moving_count,
+      slowMovingCount: turnoverData.slow_moving_count,
+      fast_moving_count: turnoverData.fast_moving_count,
+      period_days: turnoverData.period_days,
+      period_badge: turnoverData.period_badge,
       registered_items_summary: registeredItemsSummary,
       inventory_retail_value: generalStats.inventoryRetailValue,
       inventory_cost_value: generalStats.inventoryCostValue

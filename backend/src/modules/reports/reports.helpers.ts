@@ -246,3 +246,53 @@ export function computeCanonicalLineRefund(line: SaleRefundLineInput) {
     returnedCogs: returnedCogsCents / 100
   };
 }
+
+export interface ProductTurnoverInput {
+  netUnitsSold: number;
+  stockQuantity: number;
+  netRevenue: number;
+  inclusiveDays: number;
+}
+
+export interface ProductTurnoverClassification {
+  netUnitsSold: number;
+  stockQuantity: number;
+  netRevenue: number;
+  dailySalesVelocity: number;
+  turnoverRate: number;
+  classification: 'fast' | 'slow' | 'normal';
+}
+
+/**
+ * Canonical classification & metrics for Fast-Moving vs Slow-Moving Stock across any selected period.
+ * - Daily Sales Velocity = Net Units Sold / Inclusive Period Days
+ * - Turnover Rate = Net Units Sold / max(Current On-Hand Stock + Net Units Sold, 1)
+ */
+export function classifyProductTurnover(input: ProductTurnoverInput): ProductTurnoverClassification {
+  const netUnitsSold = Math.max(0, Math.round(Number(input.netUnitsSold || 0)));
+  const stockQuantity = Math.max(0, Math.round(Number(input.stockQuantity || 0)));
+  const netRevenue = roundCurrency(input.netRevenue);
+  const days = Math.max(1, Number(input.inclusiveDays || 1));
+
+  const dailySalesVelocity = Math.round((netUnitsSold / days) * 10000) / 10000;
+  const turnoverRate = Math.round((netUnitsSold / Math.max(stockQuantity + netUnitsSold, 1)) * 10000) / 10000;
+
+  const minFastUnits = days <= 1 ? 1 : days <= 7 ? 2 : Math.max(3, Math.ceil(days * 0.1));
+  const isFast =
+    netUnitsSold > 0 &&
+    (netUnitsSold >= minFastUnits || turnoverRate >= 0.25);
+
+  const isSlow =
+    stockQuantity > 0 &&
+    !isFast &&
+    (netUnitsSold === 0 || turnoverRate < 0.1 || netUnitsSold <= 1);
+
+  return {
+    netUnitsSold,
+    stockQuantity,
+    netRevenue,
+    dailySalesVelocity,
+    turnoverRate,
+    classification: isFast ? 'fast' : isSlow ? 'slow' : 'normal'
+  };
+}

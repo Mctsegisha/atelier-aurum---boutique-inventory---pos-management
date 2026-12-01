@@ -18,7 +18,8 @@ import {
   getCanonicalActiveSaleFilter,
   getCanonicalNetLineSql,
   computeReplenishmentMetrics,
-  computeCanonicalLineRefund
+  computeCanonicalLineRefund,
+  classifyProductTurnover
 } from '../src/modules/reports/reports.helpers.js';
 
 describe('Asset Registration Validation Schemas', () => {
@@ -493,5 +494,36 @@ describe('POS Cash Session Guardrail, Refunds & Replenishment Formulas', () => {
       salesErr = err;
     });
     assert.equal(salesErr, undefined);
+  });
+
+  it('should classify Fast-Moving and Slow-Moving Stock consistently across 1d, 7d, and 30d periods', () => {
+    const dayFast = classifyProductTurnover({
+      netUnitsSold: 2,
+      stockQuantity: 10,
+      netRevenue: 500,
+      inclusiveDays: 1
+    });
+    assert.equal(dayFast.classification, 'fast');
+    assert.equal(dayFast.dailySalesVelocity, 2);
+    assert.equal(dayFast.turnoverRate, Math.round((2 / 12) * 10000) / 10000);
+
+    const weekSlow = classifyProductTurnover({
+      netUnitsSold: 0,
+      stockQuantity: 8,
+      netRevenue: 0,
+      inclusiveDays: 7
+    });
+    assert.equal(weekSlow.classification, 'slow');
+    assert.equal(weekSlow.dailySalesVelocity, 0);
+    assert.equal(weekSlow.turnoverRate, 0);
+
+    const monthFast = classifyProductTurnover({
+      netUnitsSold: 3,
+      stockQuantity: 15,
+      netRevenue: 1200,
+      inclusiveDays: 30
+    });
+    assert.equal(monthFast.classification, 'fast');
+    assert.equal(monthFast.dailySalesVelocity, 0.1);
   });
 });

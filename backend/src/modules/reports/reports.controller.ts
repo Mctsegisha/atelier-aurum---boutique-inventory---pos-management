@@ -85,6 +85,16 @@ export class ReportsController {
     }
   };
 
+  public getTurnoverReport = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const { period = 'day', startDate, endDate } = req.query as Record<string, string>;
+      const data = this.service.getTurnoverReport(period, startDate, endDate);
+      res.json(data);
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public getDashboard = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const period = (req.query.period as string) || 'day';
