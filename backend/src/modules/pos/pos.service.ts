@@ -7,6 +7,22 @@ import { auditService } from '../audit/audit.service.js';
 export class PosService {
   constructor(private readonly repo: PosRepository = posRepository) {}
 
+  public getSessionStatus() {
+    const active = this.repo.getActiveCashSession();
+    if (!active) {
+      return { has_open_session: false, session: null };
+    }
+    return {
+      has_open_session: true,
+      session: {
+        id: active.id,
+        opened_at: active.opened_at,
+        opened_by_name: active.opened_by_name,
+        status: active.status
+      }
+    };
+  }
+
   public async processCheckout(cashierId: string, input: CheckoutInput) {
     // 1. Idempotency Check
     if (input.idempotency_key) {

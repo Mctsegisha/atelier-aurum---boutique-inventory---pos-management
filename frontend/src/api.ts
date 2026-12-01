@@ -291,6 +291,8 @@ export const api = {
   },
 
   // POS
+  getPosSessionStatus: () =>
+    request<{ has_open_session: boolean; session: { id: string; opened_at: string; opened_by_name: string; status: string } | null }>('/api/pos/session-status'),
   checkout: (data: {
     cart_items: { variant_id: string; quantity: number }[];
     customer_id?: string;

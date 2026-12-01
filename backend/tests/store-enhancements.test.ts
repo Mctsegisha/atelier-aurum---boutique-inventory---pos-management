@@ -6,7 +6,8 @@ import { checkoutSchema } from '../src/modules/pos/pos.schemas.js';
 import { PosService } from '../src/modules/pos/pos.service.js';
 import { processRefundSchema } from '../src/modules/sales/sales.schemas.js';
 import { openCashSessionSchema, closeCashSessionSchema } from '../src/modules/cash-sessions/cash-sessions.schemas.js';
-import { ConflictError } from '../src/errors/AppError.js';
+import { requireRole } from '../src/middleware/authorize.js';
+import { ConflictError, ForbiddenError } from '../src/errors/AppError.js';
 import { createUserSchema, updateUserSchema, resetPasswordSchema } from '../src/modules/users/users.schemas.js';
 import { updateSettingsSchema, backupQuerySchema, restoreBackupSchema, createPaymentChannelSchema } from '../src/modules/settings/settings.schemas.js';
 import {
@@ -469,5 +470,28 @@ describe('POS Cash Session Guardrail, Refunds & Replenishment Formulas', () => {
 
     const closed = closeCashSessionSchema.body.parse({ closing_amount: 3000 });
     assert.equal(closed.closing_amount, 3000);
+  });
+
+  it('should enforce Cash Management route RBAC strictly for admin and sales (403 for store_person)', () => {
+    const middleware = requireRole(['admin', 'sales']);
+
+    let storePersonErr: any = null;
+    middleware({ user: { id: 'u_sp', role: 'store_person' } } as any, {} as any, (err?: any) => {
+      storePersonErr = err;
+    });
+    assert.ok(storePersonErr instanceof ForbiddenError);
+    assert.equal(storePersonErr.statusCode, 403);
+
+    let adminErr: any = null;
+    middleware({ user: { id: 'u_ad', role: 'admin' } } as any, {} as any, (err?: any) => {
+      adminErr = err;
+    });
+    assert.equal(adminErr, undefined);
+
+    let salesErr: any = null;
+    middleware({ user: { id: 'u_sl', role: 'sales' } } as any, {} as any, (err?: any) => {
+      salesErr = err;
+    });
+    assert.equal(salesErr, undefined);
   });
 });

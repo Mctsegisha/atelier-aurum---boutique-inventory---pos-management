@@ -5,6 +5,14 @@ import { posService, PosService } from './pos.service.js';
 export class PosController {
   constructor(private readonly service: PosService = posService) {}
 
+  public getSessionStatus = (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+    try {
+      res.json(this.service.getSessionStatus());
+    } catch (err) {
+      next(err);
+    }
+  };
+
   public checkout = async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
     try {
       const cashierId = req.user!.id;

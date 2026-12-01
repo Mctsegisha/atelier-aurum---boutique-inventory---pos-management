@@ -47,19 +47,24 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
     }
   });
 
-  it('should verify hierarchy subset properties (Sales ⊂ Store Person ⊂ Admin)', () => {
+  it('should verify role subset and Cash Management RBAC boundaries (Admin & Sales only)', () => {
     const salesViews = new Set(ROLE_ALLOWED_VIEWS.sales);
     const storePersonViews = new Set(ROLE_ALLOWED_VIEWS.store_person);
     const adminViews = new Set(ROLE_ALLOWED_VIEWS.admin);
 
-    // Sales allowed views must be a strict subset of store_person allowed views
+    // Non-cash-management Sales views must be a subset of store_person allowed views
     for (const view of salesViews) {
+      if (view === 'cash_management') continue;
       assert.ok(
         storePersonViews.has(view),
         `Sales view ${view} should also be accessible by store_person`
       );
     }
-    assert.ok(salesViews.size < storePersonViews.size);
+
+    // Cash Management is strictly restricted to Admin and Sales (forbidden to Store Person)
+    assert.ok(adminViews.has('cash_management'));
+    assert.ok(salesViews.has('cash_management'));
+    assert.ok(!storePersonViews.has('cash_management'));
 
     // Store Person allowed views must be a strict subset of admin allowed views
     for (const view of storePersonViews) {
@@ -71,7 +76,7 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
     assert.ok(storePersonViews.size < adminViews.size);
   });
 
-  it('should ensure Admin has full coverage of all 14 system views', () => {
+  it('should ensure Admin has full coverage of all 15 system views', () => {
     assert.equal(ROLE_ALLOWED_VIEWS.admin.length, ALL_POSSIBLE_VIEWS.length);
     for (const view of ALL_POSSIBLE_VIEWS) {
       assert.ok(
@@ -81,13 +86,13 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
     }
   });
 
-  it('should verify Store Person has exactly 12 views and is barred from owner-only views', () => {
-    assert.equal(ROLE_ALLOWED_VIEWS.store_person.length, 12);
-    const ownerOnlyViews: AppView[] = ['employees', 'settings', 'audit'];
-    for (const view of ownerOnlyViews) {
+  it('should verify Store Person has exactly 11 views and is barred from owner-only and Cash Management views', () => {
+    assert.equal(ROLE_ALLOWED_VIEWS.store_person.length, 11);
+    const restrictedViews: AppView[] = ['employees', 'settings', 'audit', 'cash_management'];
+    for (const view of restrictedViews) {
       assert.ok(
         !ROLE_ALLOWED_VIEWS.store_person.includes(view),
-        `Store Person MUST NOT have access to owner-only view: ${view}`
+        `Store Person MUST NOT have access to restricted view: ${view}`
       );
     }
   });
@@ -138,7 +143,7 @@ describe('isViewAllowedForRole', () => {
   });
 
   describe('Store Person Role', () => {
-    it('should grant access to all 12 operational views', () => {
+    it('should grant access to all 11 operational views', () => {
       const allowed: AppView[] = [
         'dashboard',
         'pos',
@@ -147,7 +152,6 @@ describe('isViewAllowedForRole', () => {
         'suppliers',
         'assets',
         'sales',
-        'cash_management',
         'customers',
         'expenses',
         'reports',
@@ -162,8 +166,8 @@ describe('isViewAllowedForRole', () => {
       }
     });
 
-    it('should strictly deny unauthorized access to owner-only views', () => {
-      const forbidden: AppView[] = ['employees', 'settings', 'audit'];
+    it('should strictly deny unauthorized access to owner-only views and Cash Management', () => {
+      const forbidden: AppView[] = ['employees', 'settings', 'audit', 'cash_management'];
       for (const view of forbidden) {
         assert.equal(
           isViewAllowedForRole('store_person', view),
@@ -310,11 +314,11 @@ describe('getAllowedViewsForRole', () => {
     assert.ok(views.includes('employees'));
   });
 
-  it('should return 12 views for store_person without admin-only views', () => {
+  it('should return 11 views for store_person without admin-only or Cash Management views', () => {
     const views = getAllowedViewsForRole('store_person');
-    assert.equal(views.length, 12);
+    assert.equal(views.length, 11);
     assert.ok(views.includes('dashboard'));
-    assert.ok(views.includes('cash_management'));
+    assert.ok(!views.includes('cash_management'));
     assert.ok(views.includes('products'));
     assert.ok(!views.includes('settings'));
     assert.ok(!views.includes('employees'));
@@ -380,10 +384,11 @@ describe('validateAndSanitizeView (Defense-in-depth Sanitizer)', () => {
       assert.equal(validateAndSanitizeView('sales', 'products'), 'pos');
     });
 
-    it('should redirect store_person attempting to access owner-only views to "dashboard"', () => {
+    it('should redirect store_person attempting to access restricted views to "dashboard"', () => {
       assert.equal(validateAndSanitizeView('store_person', 'employees'), 'dashboard');
       assert.equal(validateAndSanitizeView('store_person', 'settings'), 'dashboard');
       assert.equal(validateAndSanitizeView('store_person', 'audit'), 'dashboard');
+      assert.equal(validateAndSanitizeView('store_person', 'cash_management'), 'dashboard');
     });
   });
 

@@ -89,14 +89,14 @@ export class CashSessionsRepository {
               OR (pc.id IS NULL AND LOWER(COALESCE(s.payment_channel_name, s.payment_method)) = 'cash')
             THEN GREATEST(0, s.total_amount - COALESCE(s.refunded_amount, 0))
             ELSE 0
-          END), 0) as cash_sales,
+          END), 0)::numeric(14,2) as cash_sales,
           COALESCE(SUM(CASE
             WHEN LOWER(COALESCE(pc.code, '')) = 'telebirr'
               OR LOWER(COALESCE(s.payment_channel_name, s.payment_method)) IN ('mobile', 'telebirr')
             THEN GREATEST(0, s.total_amount - COALESCE(s.refunded_amount, 0))
             ELSE 0
-          END), 0) as telebirr_sales,
-          COALESCE(SUM(GREATEST(0, s.total_amount - COALESCE(s.refunded_amount, 0))), 0) as total_sales
+          END), 0)::numeric(14,2) as telebirr_sales,
+          COALESCE(SUM(GREATEST(0, s.total_amount - COALESCE(s.refunded_amount, 0))), 0)::numeric(14,2) as total_sales
         FROM sales s
         LEFT JOIN payment_channels pc ON s.payment_channel_id = pc.id
         WHERE (

@@ -7,6 +7,13 @@ import { checkoutSchema } from './pos.schemas.js';
 
 const router = Router();
 
+router.get(
+  '/session-status',
+  authenticateUser,
+  requireRole(['admin', 'store_person', 'sales']),
+  posController.getSessionStatus
+);
+
 router.post(
   '/checkout',
   authenticateUser,

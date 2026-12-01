@@ -40,8 +40,9 @@ interface CartItem {
 }
 
 export function PosView() {
-  const { user } = useAuth();
+  const { user, role } = useAuth();
   const { storeSettings } = useStoreSettings();
+  const canManageCashSession = role === 'admin' || role === 'sales';
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -80,7 +81,7 @@ export function PosView() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Cash Session Guardrail State
-  const [activeCashSession, setActiveCashSession] = useState<CashSession | null>(null);
+  const [activeCashSession, setActiveCashSession] = useState<{ id: string; opened_at?: string; opened_by_name?: string } | null>(null);
   const [isCheckingSession, setIsCheckingSession] = useState<boolean>(true);
   const [showOpenSessionModal, setShowOpenSessionModal] = useState<boolean>(false);
   const [openingFloatInput, setOpeningFloatInput] = useState<string>('1000.00');
@@ -106,8 +107,8 @@ export function PosView() {
 
   const loadActiveCashSession = async () => {
     try {
-      const res = await api.getActiveCashSession();
-      setActiveCashSession(res?.session || null);
+      const res = await api.getPosSessionStatus();
+      setActiveCashSession(res?.has_open_session ? res.session : null);
     } catch {
       setActiveCashSession(null);
     } finally {
@@ -624,16 +625,18 @@ export function PosView() {
               <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
               <span>Open a cash session to checkout</span>
             </span>
-            <button
-              type="button"
-              onClick={() => {
-                setOpenSessionError(null);
-                setShowOpenSessionModal(true);
-              }}
-              className="underline font-semibold text-amber-950 hover:text-amber-800 cursor-pointer shrink-0"
-            >
-              Open Session
-            </button>
+            {canManageCashSession && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenSessionError(null);
+                  setShowOpenSessionModal(true);
+                }}
+                className="underline font-semibold text-amber-950 hover:text-amber-800 cursor-pointer shrink-0"
+              >
+                Open Session
+              </button>
+            )}
           </div>
         )}
 
@@ -642,8 +645,10 @@ export function PosView() {
           type="button"
           onClick={() => {
             if (!activeCashSession) {
-              setOpenSessionError(null);
-              setShowOpenSessionModal(true);
+              if (canManageCashSession) {
+                setOpenSessionError(null);
+                setShowOpenSessionModal(true);
+              }
               return;
             }
             setErrorMessage(null);
@@ -680,19 +685,23 @@ export function PosView() {
           <div className="flex items-center gap-2 font-sans">
             <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0" />
             <span className="font-semibold">No cash session open</span>
-            <button
-              type="button"
-              onClick={() => {
-                setOpenSessionError(null);
-                setShowOpenSessionModal(true);
-              }}
-              className="underline font-semibold text-[#784A06] hover:text-[#451A03] cursor-pointer ml-1.5"
-            >
-              Open Session
-            </button>
+            {canManageCashSession && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpenSessionError(null);
+                  setShowOpenSessionModal(true);
+                }}
+                className="underline font-semibold text-[#784A06] hover:text-[#451A03] cursor-pointer ml-1.5"
+              >
+                Open Session
+              </button>
+            )}
           </div>
           <span className="hidden sm:inline text-[11px] text-[#92400E]">
-            POS checkout is blocked until a cash session is opened.
+            {canManageCashSession
+              ? 'POS checkout is blocked until a cash session is opened.'
+              : 'POS checkout is blocked. An Admin or Sales associate must open a cash session.'}
           </span>
         </div>
       )}
