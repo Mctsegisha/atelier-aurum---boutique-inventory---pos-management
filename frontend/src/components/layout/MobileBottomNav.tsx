@@ -34,6 +34,15 @@ export function MobileBottomNav({ currentView, onNavigate }: MobileBottomNavProp
       ];
     }
 
+    if (role === 'store_person') {
+      return [
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+        { id: 'pos', label: 'Point of Sale', icon: ShoppingCart },
+        { id: 'inventory', label: 'Inventory', icon: Boxes },
+        { id: 'sales', label: 'Sales', icon: Receipt }
+      ];
+    }
+
     return [
       { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
       { id: 'pos', label: 'Point of Sale', icon: ShoppingCart },

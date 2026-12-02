@@ -45,7 +45,6 @@ export const ROLE_ALLOWED_VIEWS: Record<Role, readonly AppView[]> = {
     'sales',
     'customers',
     'expenses',
-    'reports',
     'profile'
   ],
   sales: [

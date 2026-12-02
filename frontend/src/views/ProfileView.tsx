@@ -14,6 +14,9 @@ export function ProfileView() {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (role !== 'admin') {
+      return;
+    }
     if (newPassword !== confirmPassword) {
       setErrorMsg('New passwords do not match.');
       return;
@@ -87,74 +90,76 @@ export function ProfileView() {
         </div>
       </div>
 
-      {/* Change Password Card */}
-      <div className="bg-white rounded-xl border border-[#E5E0D8] p-6 shadow-xs space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-[#E5E0D8]">
-          <Key className="w-4 h-4 text-[#B89B65]" />
-          <h3 className="font-sans text-base font-semibold text-[#1A1A1A]">Update Staff Password</h3>
+      {/* Change Password Card (Admin only — removed for Sales / non-admin staff) */}
+      {role === 'admin' && (
+        <div className="bg-white rounded-xl border border-[#E5E0D8] p-6 shadow-xs space-y-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-[#E5E0D8]">
+            <Key className="w-4 h-4 text-[#B89B65]" />
+            <h3 className="font-sans text-base font-semibold text-[#1A1A1A]">Update Staff Password</h3>
+          </div>
+
+          {successMsg && (
+            <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{successMsg}</span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded text-xs">
+              {errorMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleChangePassword} className="space-y-3 text-xs">
+            <div>
+              <label className="block text-[#59554F] font-medium mb-1">Current Password *</label>
+              <input
+                type="password"
+                required
+                value={currentPassword}
+                onChange={e => setCurrentPassword(e.target.value)}
+                className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[#59554F] font-medium mb-1">New Password *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={e => setNewPassword(e.target.value)}
+                  className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
+                />
+              </div>
+              <div>
+                <label className="block text-[#59554F] font-medium mb-1">Confirm New Password *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
+                />
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={isUpdating}
+                className="px-4 py-2 bg-[#1A1A1A] hover:bg-[#B89B65] text-white rounded text-xs font-medium uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                {isUpdating ? 'Updating...' : 'Save New Password'}
+              </button>
+            </div>
+          </form>
         </div>
-
-        {successMsg && (
-          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded text-xs flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>{successMsg}</span>
-          </div>
-        )}
-
-        {errorMsg && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded text-xs">
-            {errorMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleChangePassword} className="space-y-3 text-xs">
-          <div>
-            <label className="block text-[#59554F] font-medium mb-1">Current Password *</label>
-            <input
-              type="password"
-              required
-              value={currentPassword}
-              onChange={e => setCurrentPassword(e.target.value)}
-              className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-[#59554F] font-medium mb-1">New Password *</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
-              />
-            </div>
-            <div>
-              <label className="block text-[#59554F] font-medium mb-1">Confirm New Password *</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                className="w-full p-2.5 border border-[#E5E0D8] rounded focus:outline-none focus:border-[#B89B65]"
-              />
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="submit"
-              disabled={isUpdating}
-              className="px-4 py-2 bg-[#1A1A1A] hover:bg-[#B89B65] text-white rounded text-xs font-medium uppercase tracking-wider transition-colors cursor-pointer"
-            >
-              {isUpdating ? 'Updating...' : 'Save New Password'}
-            </button>
-          </div>
-        </form>
-      </div>
+      )}
     </div>
   );
 }

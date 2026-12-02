@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { UsersRepository, usersRepository } from './users.repository.js';
 import { generateId } from '../../utils/idGenerator.js';
 import { auditService } from '../audit/audit.service.js';
-import { NotFoundError, ConflictError, BadRequestError } from '../../errors/AppError.js';
+import { NotFoundError, ConflictError, BadRequestError, ForbiddenError } from '../../errors/AppError.js';
 import { AuthUser } from '../../middleware/authenticate.js';
 
 export class UsersService {
@@ -43,6 +43,10 @@ export class UsersService {
   }
 
   public async updateUser(id: string, adminUser: AuthUser, body: any) {
+    if (adminUser.role !== 'admin') {
+      throw new ForbiddenError('Only System Administrators are permitted to update staff accounts or passwords.');
+    }
+
     const existing = this.repo.findById(id);
     if (!existing) {
       throw new NotFoundError('Staff member not found.');
@@ -85,6 +89,10 @@ export class UsersService {
   }
 
   public async resetPassword(id: string, adminUser: AuthUser, newPassword: string) {
+    if (adminUser.role !== 'admin') {
+      throw new ForbiddenError('Only System Administrators are permitted to reset staff passwords.');
+    }
+
     const existing = this.repo.findById(id);
     if (!existing) {
       throw new NotFoundError('Staff member not found.');

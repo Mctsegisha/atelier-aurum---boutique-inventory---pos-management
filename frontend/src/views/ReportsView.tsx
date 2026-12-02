@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api.ts';
+import { useAuth } from '../context/AuthContext.tsx';
 import { formatCurrency } from '../lib/currency.ts';
 import {
   SalesReportResponse,
@@ -24,7 +25,8 @@ import {
   AlertCircle,
   RefreshCw,
   X,
-  Calendar
+  Calendar,
+  ShieldAlert
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -42,6 +44,7 @@ type PeriodPreset = 'today' | '7d' | '30d' | 'month' | 'custom';
 type GroupBy = 'day' | 'week' | 'month';
 
 export function ReportsView() {
+  const { role } = useAuth();
   const [activeTab, setActiveTab] = useState<ReportTab>('sales');
   const [period, setPeriod] = useState<PeriodPreset>('30d');
   const [groupBy, setGroupBy] = useState<GroupBy>('day');
@@ -69,8 +72,23 @@ export function ReportsView() {
   const [isSettling, setIsSettling] = useState<boolean>(false);
 
   useEffect(() => {
+    if (role !== 'admin') return;
     loadActiveReport();
-  }, [activeTab, period, groupBy, atRiskDays]);
+  }, [activeTab, period, groupBy, atRiskDays, role]);
+
+  if (role !== 'admin') {
+    return (
+      <div className="p-8 max-w-md mx-auto mt-16 bg-white rounded-xl border border-red-200 shadow-sm text-center space-y-3">
+        <div className="w-12 h-12 rounded-full bg-red-50 text-red-700 flex items-center justify-center mx-auto">
+          <ShieldAlert className="w-6 h-6" />
+        </div>
+        <h3 className="font-sans text-xl font-semibold text-[#1A1A1A]">Access Restricted</h3>
+        <p className="text-xs text-[#716D66] leading-relaxed">
+          Store Reports and Financial Analytics are restricted to System Administrators.
+        </p>
+      </div>
+    );
+  }
 
   const loadActiveReport = async () => {
     setIsLoading(true);

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
 import {
   ROLE_ALLOWED_VIEWS,
   ROLE_DEFAULT_VIEW,
@@ -10,6 +11,13 @@ import {
   type Role,
   type AppView,
 } from '../../frontend/src/types.ts';
+import { requireRole } from '../src/middleware/authorize.js';
+import { ForbiddenError } from '../src/errors/AppError.js';
+import { AuthService } from '../src/modules/auth/auth.service.js';
+import { UsersService } from '../src/modules/users/users.service.js';
+import { ReportsService } from '../src/modules/reports/reports.service.js';
+import authRouter from '../src/modules/auth/auth.routes.js';
+import reportsRouter from '../src/modules/reports/reports.routes.js';
 
 const ALL_POSSIBLE_VIEWS: readonly AppView[] = [
   'dashboard',
@@ -86,9 +94,9 @@ describe('RBAC Permission Matrix & Constants Integrity', () => {
     }
   });
 
-  it('should verify Store Person has exactly 11 views and is barred from owner-only and Cash Management views', () => {
-    assert.equal(ROLE_ALLOWED_VIEWS.store_person.length, 11);
-    const restrictedViews: AppView[] = ['employees', 'settings', 'audit', 'cash_management'];
+  it('should verify Store Person has exactly 10 views and is barred from owner-only, Cash Management, and Store Reports views', () => {
+    assert.equal(ROLE_ALLOWED_VIEWS.store_person.length, 10);
+    const restrictedViews: AppView[] = ['employees', 'settings', 'audit', 'cash_management', 'reports'];
     for (const view of restrictedViews) {
       assert.ok(
         !ROLE_ALLOWED_VIEWS.store_person.includes(view),
@@ -143,7 +151,7 @@ describe('isViewAllowedForRole', () => {
   });
 
   describe('Store Person Role', () => {
-    it('should grant access to all 11 operational views', () => {
+    it('should grant access to all 10 operational views', () => {
       const allowed: AppView[] = [
         'dashboard',
         'pos',
@@ -154,7 +162,6 @@ describe('isViewAllowedForRole', () => {
         'sales',
         'customers',
         'expenses',
-        'reports',
         'profile',
       ];
       for (const view of allowed) {
@@ -166,8 +173,8 @@ describe('isViewAllowedForRole', () => {
       }
     });
 
-    it('should strictly deny unauthorized access to owner-only views and Cash Management', () => {
-      const forbidden: AppView[] = ['employees', 'settings', 'audit', 'cash_management'];
+    it('should strictly deny unauthorized access to owner-only views, Cash Management, and Store Reports', () => {
+      const forbidden: AppView[] = ['employees', 'settings', 'audit', 'cash_management', 'reports'];
       for (const view of forbidden) {
         assert.equal(
           isViewAllowedForRole('store_person', view),
@@ -314,11 +321,12 @@ describe('getAllowedViewsForRole', () => {
     assert.ok(views.includes('employees'));
   });
 
-  it('should return 11 views for store_person without admin-only or Cash Management views', () => {
+  it('should return 10 views for store_person without admin-only, Cash Management, or Store Reports views', () => {
     const views = getAllowedViewsForRole('store_person');
-    assert.equal(views.length, 11);
+    assert.equal(views.length, 10);
     assert.ok(views.includes('dashboard'));
     assert.ok(!views.includes('cash_management'));
+    assert.ok(!views.includes('reports'));
     assert.ok(views.includes('products'));
     assert.ok(!views.includes('settings'));
     assert.ok(!views.includes('employees'));
@@ -359,7 +367,7 @@ describe('validateAndSanitizeView (Defense-in-depth Sanitizer)', () => {
     it('should preserve authorized views for store_person', () => {
       assert.equal(validateAndSanitizeView('store_person', 'dashboard'), 'dashboard');
       assert.equal(validateAndSanitizeView('store_person', 'products'), 'products');
-      assert.equal(validateAndSanitizeView('store_person', 'reports'), 'reports');
+      assert.equal(validateAndSanitizeView('store_person', 'expenses'), 'expenses');
       assert.equal(validateAndSanitizeView('store_person', 'pos'), 'pos');
     });
 
@@ -389,6 +397,7 @@ describe('validateAndSanitizeView (Defense-in-depth Sanitizer)', () => {
       assert.equal(validateAndSanitizeView('store_person', 'settings'), 'dashboard');
       assert.equal(validateAndSanitizeView('store_person', 'audit'), 'dashboard');
       assert.equal(validateAndSanitizeView('store_person', 'cash_management'), 'dashboard');
+      assert.equal(validateAndSanitizeView('store_person', 'reports'), 'dashboard');
     });
   });
 
@@ -425,5 +434,163 @@ describe('validateAndSanitizeView (Defense-in-depth Sanitizer)', () => {
       assert.equal(validateAndSanitizeView('intruder' as Role, 'dashboard'), 'pos');
       assert.equal(validateAndSanitizeView('' as Role, 'dashboard'), 'pos');
     });
+  });
+});
+
+describe('Full-Stack Backend Role Guards: Password Update, Gross Profit, and Store Reports', () => {
+  it('should reject password changes by sales and store_person with ForbiddenError (403) and allow admin', async () => {
+    const hash = await bcrypt.hash('oldpass123', 4);
+    let updatedHash: string | null = null;
+    const mockAuthRepo = {
+      findById: (id: string) => {
+        if (id === 'u_sales') return { id: 'u_sales', username: 'sales1', email: 's@test.com', password_hash: hash, full_name: 'Sales User', role: 'sales', is_active: 1 };
+        if (id === 'u_store') return { id: 'u_store', username: 'store1', email: 'm@test.com', password_hash: hash, full_name: 'Store User', role: 'store_person', is_active: 1 };
+        if (id === 'u_admin') return { id: 'u_admin', username: 'admin1', email: 'a@test.com', password_hash: hash, full_name: 'Admin User', role: 'admin', is_active: 1 };
+        return undefined;
+      },
+      updatePassword: (_id: string, newHash: string) => {
+        updatedHash = newHash;
+      }
+    } as any;
+
+    const authSvc = new AuthService(mockAuthRepo);
+
+    await assert.rejects(
+      () => authSvc.changePassword('u_sales', 'oldpass123', 'newpass123', 'sales'),
+      (err: any) => err instanceof ForbiddenError && err.statusCode === 403
+    );
+
+    await assert.rejects(
+      () => authSvc.changePassword('u_store', 'oldpass123', 'newpass123', 'store_person'),
+      (err: any) => err instanceof ForbiddenError && err.statusCode === 403
+    );
+
+    const adminRes = await authSvc.changePassword('u_admin', 'oldpass123', 'newpass123', 'admin');
+    assert.equal(adminRes.message, 'Password updated successfully.');
+    assert.ok(updatedHash);
+
+    // UsersService.resetPassword & updateUser also enforce admin role
+    const mockUsersRepo = {
+      findById: () => ({ id: 'u_sales', username: 'sales1', full_name: 'Sales User', role: 'sales', is_active: 1 }),
+      resetPassword: () => {},
+      executeTransaction: (fn: () => void) => fn()
+    } as any;
+    const usersSvc = new UsersService(mockUsersRepo);
+
+    await assert.rejects(
+      () => usersSvc.resetPassword('u_sales', { id: 'u_sales', role: 'sales' } as any, 'newpass123'),
+      (err: any) => err instanceof ForbiddenError && err.statusCode === 403
+    );
+  });
+
+  it('should enforce requireRole([admin]) middleware on /api/auth/change-password route', () => {
+    const changePasswordLayer = (authRouter as any).stack.find(
+      (layer: any) => layer.route?.path === '/change-password' && layer.route?.methods?.post
+    );
+    assert.ok(changePasswordLayer, 'POST /change-password route must be registered');
+
+    const runRoleGuard = (role: Role) => {
+      let forwardedErr: any = null;
+      requireRole(['admin'])(
+        { user: { id: 'u1', role } } as any,
+        {} as any,
+        (err?: any) => {
+          forwardedErr = err || null;
+        }
+      );
+      return forwardedErr;
+    };
+
+    assert.equal((runRoleGuard('sales') as ForbiddenError).statusCode, 403);
+    assert.equal((runRoleGuard('store_person') as ForbiddenError).statusCode, 403);
+    assert.equal(runRoleGuard('admin'), null);
+    assert.ok(changePasswordLayer.route.stack.length >= 4, 'Route must include auth + role + validation + handler');
+  });
+
+  it('should stop fetching or exposing gross_profit/COGS/net_profit to store_person on dashboard while keeping store KPIs', () => {
+    let cogsCalledCount = 0;
+    const mockReportsRepo = {
+      buildDateClause: () => ({ sql: '1=1', params: [] }),
+      getGeneralStats: () => ({
+        totalStock: 75,
+        totalVariants: 20,
+        totalProducts: 12,
+        lowStockCount: 3,
+        inventoryRetailValue: 202760,
+        inventoryCostValue: 95635
+      }),
+      getSalesSummary: () => ({
+        total_revenue: 34500,
+        gross_sales: 30000,
+        total_discounts: 0,
+        total_tax: 4500,
+        total_refunds: 0,
+        total_transactions: 12
+      }),
+      getCogsSummary: () => {
+        cogsCalledCount += 1;
+        return { total_cogs: 18000 };
+      },
+      getExpensesSummary: () => ({ total_expenses: 2850 }),
+      getCategoryBreakdown: () => [],
+      getTopSellingGarments: () => [],
+      getPaymentBreakdown: () => [],
+      getStaffSalesBreakdown: () => [],
+      getSalesOverTime: () => [],
+      getRecentSales: () => [],
+      getTotalItemsPrice: () => ({ total_items_price: 30000, total_items_sold: 15 }),
+      getProductTurnoverData: () => ({
+        period_days: 1,
+        period_badge: '1D',
+        fast_moving_count: 2,
+        slow_moving_count: 1,
+        fast_moving_stock: [{ product_id: 'p1', product_name: 'Silk Dress', category: 'Dresses', units_sold: 5, stock_quantity: 4, total_revenue: 10000 }],
+        slow_moving_stock: [{ product_id: 'p2', product_name: 'Linen Blazer', category: 'Suiting', units_sold: 0, stock_quantity: 6, total_revenue: 0 }]
+      }),
+      getRegisteredItemsSummary: () => ({ today: 1, this_week: 3, this_month: 5 })
+    } as any;
+
+    const svc = new ReportsService(mockReportsRepo);
+
+    const storeDashboard = svc.getDashboardData({ id: 'u_store', role: 'store_person' } as any, 'day');
+    assert.equal(cogsCalledCount, 0, 'COGS/gross profit query must NOT be executed for store_person');
+    assert.equal('gross_profit' in storeDashboard.stats, false, 'gross_profit must not be exposed to store_person');
+    assert.equal('gross_margin_percent' in storeDashboard.stats, false, 'gross_margin_percent must not be exposed to store_person');
+    assert.equal('cogs' in storeDashboard.stats, false, 'cogs must not be exposed to store_person');
+    assert.equal('net_profit' in storeDashboard.stats, false, 'net_profit must not be exposed to store_person');
+    assert.equal(storeDashboard.stats.total_revenue, 34500);
+    assert.equal(storeDashboard.stats.low_stock_count, 3);
+    assert.equal(storeDashboard.stats.fast_moving_count, 2);
+    assert.equal(storeDashboard.stats.slow_moving_count, 1);
+
+    const adminDashboard = svc.getDashboardData({ id: 'u_admin', role: 'admin' } as any, 'day');
+    assert.equal(cogsCalledCount, 1, 'COGS/gross profit query runs for admin');
+    assert.equal((adminDashboard.stats as any).gross_profit, 12000);
+    assert.equal((adminDashboard.stats as any).gross_margin_percent, 40);
+  });
+
+  it('should block store_person and sales from Store Reports endpoints with 403 Forbidden', () => {
+    const svc = new ReportsService({} as any);
+    const storeUser = { id: 'u_store', role: 'store_person' } as any;
+    const salesUser = { id: 'u_sales', role: 'sales' } as any;
+
+    assert.throws(() => svc.getSalesReport('30d', 'day', undefined, undefined, storeUser), ForbiddenError);
+    assert.throws(() => svc.getPnlReport('30d', undefined, undefined, storeUser), ForbiddenError);
+    assert.throws(() => svc.getStockValueReport(storeUser), ForbiddenError);
+    assert.throws(() => svc.getChannelsReport('30d', undefined, undefined, storeUser), ForbiddenError);
+    assert.throws(() => svc.getOwedToUsReport(storeUser), ForbiddenError);
+    assert.throws(() => svc.getWastageReport(30, '30d', undefined, undefined, storeUser), ForbiddenError);
+    assert.throws(
+      () => svc.settleCustomerCredit(storeUser, { customer_id: 'c1', amount: 100, payment_method: 'cash' }),
+      ForbiddenError
+    );
+    assert.throws(() => svc.getSalesReport('30d', 'day', undefined, undefined, salesUser), ForbiddenError);
+
+    const adminReportPaths = ['/sales', '/pnl', '/stock-value', '/channels', '/owed-to-us', '/settle-credit', '/wastage'];
+    for (const p of adminReportPaths) {
+      const layer = (reportsRouter as any).stack.find((l: any) => l.route?.path === p);
+      assert.ok(layer, `Report route ${p} must exist`);
+      assert.ok(layer.route.stack.length >= 3, `Report route ${p} must enforce auth + requireRole(['admin']) + handler`);
+    }
   });
 });

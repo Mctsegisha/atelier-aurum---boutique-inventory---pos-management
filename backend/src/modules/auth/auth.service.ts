@@ -5,6 +5,7 @@ import { auditService } from '../audit/audit.service.js';
 import { UnauthorizedError, ForbiddenError, NotFoundError, BadRequestError } from '../../errors/AppError.js';
 import { env } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
+import { Role } from '../../constants/roles.js';
 
 export class AuthService {
   constructor(private readonly repo: AuthRepository = authRepository) {}
@@ -75,10 +76,18 @@ export class AuthService {
     return { message: 'Logged out successfully.' };
   }
 
-  public async changePassword(userId: string, currentPlain: string, newPlain: string) {
+  public async changePassword(userId: string, currentPlain: string, newPlain: string, actorRole?: Role) {
+    if (actorRole && actorRole !== 'admin') {
+      throw new ForbiddenError('Only System Administrators are permitted to update staff passwords.');
+    }
+
     const user = this.repo.findById(userId);
     if (!user) {
       throw new NotFoundError('User profile not found.');
+    }
+
+    if (user.role !== 'admin') {
+      throw new ForbiddenError('Only System Administrators are permitted to update staff passwords.');
     }
 
     const isMatch = await bcrypt.compare(currentPlain, user.password_hash);

@@ -12,7 +12,7 @@ export class ReportsController {
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const data = this.service.getSalesReport(period, groupBy, startDate, endDate);
+      const data = this.service.getSalesReport(period, groupBy, startDate, endDate, req.user);
       res.json(data);
     } catch (err) {
       next(err);
@@ -25,7 +25,7 @@ export class ReportsController {
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const data = this.service.getPnlReport(period, startDate, endDate);
+      const data = this.service.getPnlReport(period, startDate, endDate, req.user);
       res.json(data);
     } catch (err) {
       next(err);
@@ -34,7 +34,7 @@ export class ReportsController {
 
   public getStockValueReport = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const data = this.service.getStockValueReport();
+      const data = this.service.getStockValueReport(req.user);
       res.json(data);
     } catch (err) {
       next(err);
@@ -47,7 +47,7 @@ export class ReportsController {
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
 
-      const data = this.service.getChannelsReport(period, startDate, endDate);
+      const data = this.service.getChannelsReport(period, startDate, endDate, req.user);
       res.json(data);
     } catch (err) {
       next(err);
@@ -56,7 +56,7 @@ export class ReportsController {
 
   public getOwedToUsReport = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const data = this.service.getOwedToUsReport();
+      const data = this.service.getOwedToUsReport(req.user);
       res.json(data);
     } catch (err) {
       next(err);
@@ -78,7 +78,7 @@ export class ReportsController {
       const period = (req.query.period as string) || '30d';
       const startDate = req.query.startDate as string | undefined;
       const endDate = req.query.endDate as string | undefined;
-      const data = this.service.getWastageReport(atRiskDays, period, startDate, endDate);
+      const data = this.service.getWastageReport(atRiskDays, period, startDate, endDate, req.user);
       res.json(data);
     } catch (err) {
       next(err);
@@ -88,7 +88,7 @@ export class ReportsController {
   public getTurnoverReport = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { period = 'day', startDate, endDate } = req.query as Record<string, string>;
-      const data = this.service.getTurnoverReport(period, startDate, endDate);
+      const data = this.service.getTurnoverReport(period, startDate, endDate, req.user);
       res.json(data);
     } catch (err) {
       next(err);

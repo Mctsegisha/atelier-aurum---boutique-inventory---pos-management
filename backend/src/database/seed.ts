@@ -415,6 +415,11 @@ export function seedDatabase() {
     console.error('[Category Seed Error]:', err);
   }
 
+  // Keep role_permissions synchronized on existing DBs: Store Person does not have Store Reports or full profit permissions
+  try {
+    db.prepare(`DELETE FROM role_permissions WHERE role_id = 'store_person' AND permission_id IN ('p1', 'p17', 'p18')`).run();
+  } catch {}
+
   const userCount = db.prepare('SELECT COUNT(*) as count FROM profiles').get() as { count: any };
   const hasUsers = Number(userCount?.count || 0) > 0;
 
@@ -461,7 +466,7 @@ export function seedDatabase() {
       for (const [id] of perms) {
         insertRolePerm.run('admin', id);
       }
-      const storePersonPermIds = ['p2', 'p3', 'p4', 'p5', 'p7', 'p8', 'p9', 'p10', 'p11', 'p13', 'p14', 'p15', 'p16', 'p18'];
+      const storePersonPermIds = ['p2', 'p3', 'p4', 'p5', 'p7', 'p8', 'p9', 'p10', 'p11', 'p13', 'p14', 'p15', 'p16'];
       for (const id of storePersonPermIds) {
         insertRolePerm.run('store_person', id);
       }

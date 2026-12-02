@@ -105,8 +105,7 @@ export function Sidebar({ currentView, onNavigate, isMobileOpen = false, onClose
           title: 'FINANCE',
           items: [
             { id: 'sales', label: 'Sales & Returns', icon: Receipt },
-            { id: 'expenses', label: 'Store Expenses', icon: ReceiptText },
-            { id: 'reports', label: 'Store Reports', icon: BarChart3 }
+            { id: 'expenses', label: 'Store Expenses', icon: ReceiptText }
           ]
         },
         {

@@ -246,8 +246,8 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
         </div>
       )}
 
-      {/* SUMMARY CARDS: Today's Revenue, Gross Profit, Low Stock, Slow Moving, Fast Moving, Total Products */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      {/* SUMMARY CARDS: Today's Revenue, Gross Profit (Admin only), Low Stock, Slow Moving, Fast Moving, Total Products */}
+      <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 ${role === 'admin' ? 'lg:grid-cols-6' : 'lg:grid-cols-5'} gap-4`}>
         {/* 1. Today's Revenue */}
         <div className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-[#716D66]">
@@ -264,21 +264,23 @@ export function DashboardView({ onNavigate }: DashboardViewProps) {
           </div>
         </div>
 
-        {/* 2. Today's Gross Profit */}
-        <div className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between text-[#716D66]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716D66]">
-              {getPeriodLabel('GROSS PROFIT')}
-            </span>
-            <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" />
+        {/* 2. Today's Gross Profit (Admin only) */}
+        {role === 'admin' && (
+          <div className="p-5 bg-white rounded-xl border border-[#E5E0D8] shadow-xs flex flex-col justify-between">
+            <div className="flex items-center justify-between text-[#716D66]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#716D66]">
+                {getPeriodLabel('GROSS PROFIT')}
+              </span>
+              <TrendingUp className="w-4 h-4 text-emerald-500 shrink-0" />
+            </div>
+            <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
+              {formatCardCurrency(stats.gross_profit)}
+            </div>
+            <div className="text-xs text-[#716D66] mt-1.5">
+              {stats.gross_margin_percent || 0}% margin
+            </div>
           </div>
-          <div className="text-2xl font-sans font-semibold text-[#1A1A1A] mt-3 tabular-nums">
-            {formatCardCurrency(stats.gross_profit)}
-          </div>
-          <div className="text-xs text-[#716D66] mt-1.5">
-            {stats.gross_margin_percent || 0}% margin
-          </div>
-        </div>
+        )}
 
         {/* 3. Low Stock */}
         <div
